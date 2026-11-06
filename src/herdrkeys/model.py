@@ -25,7 +25,7 @@ AGENT_SLOTS = tuple(range(12))  # 0..11, and contiguous: slot n is the nth agent
 # mistake it for one.
 PLAN_KEY = "plan"
 
-PROTOCOL_VERSION = 2
+PROTOCOL_VERSION = 3
 
 
 class AgentState(str, Enum):
