@@ -19,6 +19,9 @@ and then, from iTerm 3.7, as:
 where the app is no ancestor at all, only an argument to `login`. So the bundle
 is looked for anywhere in an ancestor's command line, not just as the program.
 
+Only a `herdr` process counts as a client. Herdr's desktop app runs a client
+too, `herdr-core connect`, but it is the app, not a terminal hosting one.
+
 The walk can legitimately fail (a detached session, `--remote`, or no client
 attached at all), which is why config can name the app outright.
 """
@@ -50,17 +53,26 @@ def _processes() -> list[tuple[int, int, str]]:
     return rows
 
 
+def _is_tui_client(command: str) -> bool:
+    """A `herdr` started in a terminal: the program is `herdr` itself, not its server.
+
+    Only the program's own name counts. Herdr's desktop app runs a
+    `herdr-core connect` client of its own, under `/Applications/Herdr.app`;
+    matching on "/herdr" took that for a terminal and raised Herdr.app on
+    every press.
+    """
+    args = command.split()
+    if not args or args[0].rsplit("/", 1)[-1] != "herdr":
+        return False
+    return args[1:2] != ["server"]
+
+
 def detect_host_app() -> str | None:
     """The .app bundle hosting a Herdr client, or None if it can't be determined."""
     rows = _processes()
     by_pid = {pid: (ppid, command) for pid, ppid, command in rows}
 
-    clients = [
-        pid
-        for pid, _ppid, command in rows
-        if command.rstrip().endswith("herdr") or "/herdr" in command.split()[0]
-        if " server" not in command
-    ]
+    clients = [pid for pid, _ppid, command in rows if _is_tui_client(command)]
     for pid in clients:
         seen = set()
         cursor = pid
