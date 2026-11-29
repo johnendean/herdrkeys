@@ -7,10 +7,15 @@ from datetime import datetime, timezone
 import pytest
 
 from herdrkeys import usage
-from herdrkeys.usage import CredentialRefused, Limit, Poller, RateLimited, Usage, UsageError
+from herdrkeys.usage import CredentialRefused, Gauge, Limit, Poller, RateLimited, Usage, UsageError
 
 NOW = datetime(2026, 11, 5, 17, 0, tzinfo=timezone.utc).timestamp()
 HOUR = 3600.0
+
+
+def claude(session, weekly):
+    """A Claude reading: the 5-hour session over the week."""
+    return Usage((Gauge("5H", session), Gauge("WEEK", weekly)))
 
 # Trimmed from a real response: the endpoint returns many more fields, and
 # every one of them but these two is ignored.
@@ -27,16 +32,16 @@ RESPONSE = {
 
 def test_a_response_gives_the_session_and_weekly_limits():
     read = usage.parse(RESPONSE)
-    assert read.session.percent == 7.0
-    assert read.weekly.percent == 9.0
-    assert read.session.resets_at == datetime(2026, 11, 5, 21, 50, 0, 409228, tzinfo=timezone.utc).timestamp()
+    assert read.gauges[0].limit.percent == 7.0
+    assert read.gauges[1].limit.percent == 9.0
+    assert read.gauges[0].limit.resets_at == datetime(2026, 11, 5, 21, 50, 0, 409228, tzinfo=timezone.utc).timestamp()
 
 
 def test_no_session_in_progress_is_a_real_answer_not_unknown():
     read = usage.parse({**RESPONSE, "five_hour": None})
-    assert read.session is None
+    assert read.gauges[0].limit is None
     read = usage.parse({**RESPONSE, "five_hour": {"utilization": 0, "resets_at": None}})
-    assert read.session == Limit(0.0, None)
+    assert read.gauges[0].limit == Limit(0.0, None)
 
 
 @pytest.mark.parametrize(
@@ -73,27 +78,41 @@ def test_a_percentage_that_is_not_a_finite_number_is_usage_unknown(utilization):
 
 
 def test_a_window_that_has_ended_has_reset_without_waiting_to_be_told():
-    spent = Usage(Limit(100.0, NOW + 60), Limit(40.0, NOW + 3 * 24 * HOUR))
+    spent = claude(Limit(100.0, NOW + 60), Limit(40.0, NOW + 3 * 24 * HOUR))
     assert spent.limited(NOW)
     after = spent.at(NOW + 61)
-    assert after.session == Limit(0.0, None)
+    assert after.gauges[0].limit == Limit(0.0, None)
     assert not spent.limited(NOW + 61)
 
 
 def test_the_countdown_is_to_the_session_reset_while_nothing_is_spent():
-    read = Usage(Limit(30.0, NOW + 2 * HOUR), Limit(50.0, NOW + 3 * 24 * HOUR))
+    read = claude(Limit(30.0, NOW + 2 * HOUR), Limit(50.0, NOW + 3 * 24 * HOUR))
     assert read.free_at(NOW) == NOW + 2 * HOUR
 
 
 def test_a_spent_weekly_limit_counts_down_to_the_weekly_reset():
-    read = Usage(Limit(30.0, NOW + 2 * HOUR), Limit(100.0, NOW + 3 * 24 * HOUR))
+    read = claude(Limit(30.0, NOW + 2 * HOUR), Limit(100.0, NOW + 3 * 24 * HOUR))
     assert read.limited(NOW)
     assert read.free_at(NOW) == NOW + 3 * 24 * HOUR
 
 
 def test_with_no_session_and_nothing_spent_nothing_counts_down():
-    assert Usage(None, Limit(50.0, NOW + HOUR)).free_at(NOW) is None
-    assert Usage(Limit(5.0, NOW - 1), Limit(50.0, NOW + HOUR)).free_at(NOW) is None
+    assert claude(None, Limit(50.0, NOW + HOUR)).free_at(NOW) is None
+    assert claude(Limit(5.0, NOW - 1), Limit(50.0, NOW + HOUR)).free_at(NOW) is None
+
+
+def test_a_plan_that_lets_you_pay_past_its_limit_is_spent_but_not_stopped():
+    # Copilot with overage permitted: 100% means paying, not waiting (ADR 0020).
+    month = Usage((Gauge("MONTH", Limit(100.0, NOW + 3 * 24 * HOUR)),), stops=False)
+    assert not month.limited(NOW)
+    assert month.free_at(NOW) == NOW + 3 * 24 * HOUR, "still counts down to the reset"
+    stopped = month._replace(stops=True)
+    assert stopped.limited(NOW) and stopped.free_at(NOW) == NOW + 3 * 24 * HOUR
+
+
+def test_a_plan_with_one_gauge_counts_down_to_it():
+    assert Usage((Gauge("MONTH", Limit(20.0, NOW + HOUR)),)).free_at(NOW) == NOW + HOUR
+    assert Usage(()).free_at(NOW) is None
 
 
 # -- the credential ----------------------------------------------------------
@@ -148,7 +167,7 @@ def test_the_request_carries_the_token_and_the_answer_is_parsed():
         seen.append(request)
         return io.BytesIO(json.dumps(RESPONSE).encode())
 
-    assert usage.parse(usage.fetch("abc", opener=opener)).session.percent == 7.0
+    assert usage.parse(usage.fetch("abc", opener=opener)).gauges[0].limit.percent == 7.0
     assert seen[0].full_url == usage.URL
     assert seen[0].get_header("Authorization") == "Bearer abc"
 
@@ -191,7 +210,7 @@ class Asker:
         return answer
 
 
-READING = Usage(Limit(7.0, NOW + HOUR), Limit(9.0, NOW + 24 * HOUR))
+READING = claude(Limit(7.0, NOW + HOUR), Limit(9.0, NOW + 24 * HOUR))
 
 
 def inline(work):

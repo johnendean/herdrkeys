@@ -1,10 +1,12 @@
 """`doctor` is the troubleshooting tool, so it must not report false failures."""
 
 import herdrkeys.cli as cli
+import herdrkeys.copilot as copilot
 from herdrkeys.config import Config
-from herdrkeys.usage import Limit, Usage, UsageError
+from herdrkeys.usage import Gauge, Limit, Usage, UsageError
 
-READING = Usage(Limit(11.0, None), None)
+READING = Usage((Gauge("5H", Limit(11.0, None)), Gauge("WEEK", None)))
+COPILOT = Usage((Gauge("MONTH", Limit(20.4, None)),), stops=False)
 
 
 class Ports:
@@ -15,9 +17,10 @@ class Ports:
         return [type("P", (), {"device": d, "interface": i})() for i, d in enumerate(self.devices)]
 
 
-def run_doctor(monkeypatch, capsys, *, daemon_pid, probe_raises=False, keybow=True, cn001=None, usage=None):
+def run_doctor(monkeypatch, capsys, *, daemon_pid, probe_raises=False, keybow=True, cn001=None, usage=None, config=None):
     monkeypatch.setattr(cli, "running_daemon_pid", lambda: daemon_pid)
     monkeypatch.setattr(cli.usage, "current", usage or (lambda: READING))
+    monkeypatch.setattr(copilot, "current", lambda: COPILOT)
     monkeypatch.setattr(cli.discovery, "find_ports", Ports("/dev/console", "/dev/data") if keybow else Ports())
     # The real probe would find whatever is on this machine's USB bus.
     monkeypatch.setattr(cli, "_cn001_report", lambda pid: cn001 or (False, True, "not attached"))
@@ -28,7 +31,7 @@ def run_doctor(monkeypatch, capsys, *, daemon_pid, probe_raises=False, keybow=Tr
         raise AssertionError("doctor must not open a port the daemon holds")
 
     monkeypatch.setattr(cli, "SerialDevice", probe if daemon_pid else _ok_device)
-    code = cli.doctor(Config())
+    code = cli.doctor(config or Config())
     return code, capsys.readouterr().out
 
 
@@ -143,7 +146,8 @@ def test_usage_is_reported_beside_the_cn001_and_never_fails_doctor(monkeypatch, 
     code, out = run_doctor(monkeypatch, capsys, daemon_pid=None, keybow=False,
                            cn001=(True, True, "serial X  ok"))
     assert code == 0
-    assert "usage            ok  (session 11%, weekly none)" in out
+    assert "usage claude     ok  (5H 11%, WEEK none)" in out
+    assert "usage copilot    ok  (MONTH 20.4%, overage allowed)" in out
 
     def unknown():
         raise UsageError("no Claude Code credential in the Keychain; sign in to Claude Code")
@@ -151,7 +155,17 @@ def test_usage_is_reported_beside_the_cn001_and_never_fails_doctor(monkeypatch, 
     code, out = run_doctor(monkeypatch, capsys, daemon_pid=None, keybow=False,
                            cn001=(True, True, "serial X  ok"), usage=unknown)
     assert code == 0
-    assert "usage            UNKNOWN  (no Claude Code credential" in out
+    assert "usage claude     UNKNOWN  (no Claude Code credential" in out
+    assert "usage copilot    ok" in out, "one plan unknown leaves the others reported"
+
+
+def test_each_configured_plan_is_reported_and_none_is_off(monkeypatch, capsys):
+    _code, out = run_doctor(monkeypatch, capsys, daemon_pid=None, keybow=False,
+                            cn001=(True, True, "serial X  ok"), config=Config(plans=("copilot",)))
+    assert "usage copilot" in out and "usage claude" not in out
+    _code, out = run_doctor(monkeypatch, capsys, daemon_pid=None, keybow=False,
+                            cn001=(True, True, "serial X  ok"), config=Config(plans=()))
+    assert "usage            off in config" in out
 
 
 def test_usage_is_not_reported_without_a_cn001(monkeypatch, capsys):

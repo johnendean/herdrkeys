@@ -9,6 +9,7 @@ from herdrkeys.model import (
     MIC_LATCHED,
     MIC_OPEN,
     MIC_SLOT,
+    PLAN_KEY,
     RETURN,
     RETURN_SLOT,
     SLOT_COUNT,
@@ -104,9 +105,12 @@ def test_agents_read_left_to_right_across_the_top_two_rows():
     assert middle == [14, 11, 8, 5, 2]
 
 
-def test_the_feature_row_is_the_bottom_row_with_git_and_function_at_its_right():
+def test_the_feature_row_is_the_bottom_row_with_the_plan_key_in_the_corner():
+    # The corner is beside the strip, which the plan key labels (ADR 0020).
+    assert cn001.SLOT_TO_KEY[FN_SLOT] == cn001.hardware_key(2, 2)
     assert cn001.SLOT_TO_KEY[GIT_SLOT] == cn001.hardware_key(2, 3)
-    assert cn001.SLOT_TO_KEY[FN_SLOT] == cn001.hardware_key(2, 4)
+    assert cn001.PLAN_HARDWARE_KEY == cn001.hardware_key(2, 4)
+    assert cn001.PLAN_HARDWARE_KEY not in cn001.KEY_TO_SLOT, "the plan key holds no slot"
 
 
 def test_the_eleventh_and_twelfth_agents_are_not_on_this_board():
@@ -488,7 +492,7 @@ def test_keys_report_both_edges_and_name_slots():
     # comes up (ADR 0017).
     hid = FakeHid()
     board = cn001.CN001Device(hid, clock=Clock())
-    hid.queued = [key_report(13, True), key_report(13, False), key_report(3, True)]
+    hid.queued = [key_report(13, True), key_report(13, False), key_report(9, True)]
     assert board.read_keys() == [(0, True), (0, False), (FN_SLOT, True)]
 
 
@@ -497,11 +501,12 @@ def test_dictation_sits_at_the_left_of_the_bottom_row_as_on_the_keybow():
     assert cn001.SLOT_TO_KEY[RETURN_SLOT] == cn001.hardware_key(2, 1)
 
 
-def test_the_key_between_return_and_git_does_nothing():
+def test_the_plan_key_is_reported_by_name_and_the_strip_not_at_all():
     hid = FakeHid()
     board = cn001.CN001Device(hid, clock=Clock())
-    hid.queued = [key_report(cn001.hardware_key(2, 2), True)]
-    assert board.read_keys() == []
+    hid.queued = [key_report(cn001.hardware_key(2, 4), True), key_report(cn001.hardware_key(2, 4), False),
+                  *(key_report(key, True) for key in cn001.STRIP_KEYS)]
+    assert board.read_keys() == [(PLAN_KEY, True), (PLAN_KEY, False)]
 
 
 def test_an_unplugged_board_is_a_device_error():
@@ -542,7 +547,7 @@ def test_an_encoder_failure_is_the_boards_failure_not_the_daemons(monkeypatch):
 
 # -- the strip ------------------------------------------------------------------
 
-from herdrkeys.usage import Limit, Usage  # noqa: E402
+from herdrkeys.usage import Gauge, Limit, Usage  # noqa: E402
 
 WALL = 1_800_000_000.0
 HOUR = 3600.0
@@ -550,10 +555,17 @@ TOP, MIDDLE, BOTTOM = cn001.STRIP_KEYS
 
 
 def reading(session=30.0, weekly=50.0, session_resets=2 * HOUR, weekly_resets=72 * HOUR):
+    """A Claude reading."""
     return Usage(
-        None if session is None else Limit(session, WALL + session_resets if session_resets else None),
-        Limit(weekly, WALL + weekly_resets),
+        (
+            Gauge("5H", None if session is None else Limit(session, WALL + session_resets if session_resets else None)),
+            Gauge("WEEK", Limit(weekly, WALL + weekly_resets)),
+        )
     )
+
+
+def copilot_reading(percent=20.0, resets=3 * 24 * HOUR, stops=False):
+    return Usage((Gauge("MONTH", Limit(percent, WALL + resets)),), stops=stops)
 
 
 def test_the_strip_is_dark_until_usage_has_been_known_once():
@@ -618,9 +630,9 @@ def test_a_wait_is_to_the_minute_rounded_up(seconds, text):
 
 def test_every_character_the_strip_can_say_fits_inside_the_margin():
     widest = cn001.KEY_PIXELS - 2 * cn001.STRIP_MARGIN
-    for text in ("100%", "5H", "WEEK", "RESET"):
+    for text in ("100%", "5H", "WEEK", "MONTH", "RESET"):
         assert all(char in cn001.FONT for char in text)
-    for label in ("5H", "WEEK", "RESET"):
+    for label in ("5H", "WEEK", "MONTH", "RESET"):
         assert cn001.text_width(label, 2) <= widest
     assert cn001.text_width("100%", 3) <= widest
 
@@ -656,7 +668,7 @@ def test_the_board_draws_the_strip_it_is_told_and_only_redraws_on_change():
     board = cn001.CN001Device(hid, clock=clock, wall=wall)
     board.send_frame(frame({}))
     assert drawn(hid)[TOP] == b"", "dark until usage is known"
-    board.show_usage(reading(), stale=False)
+    board.show_usage("claude", reading(), stale=False)
     board.animate(0.0)
     assert all(drawn(hid)[key] for key in cn001.STRIP_KEYS)
     before = len(hid.reports)
@@ -672,3 +684,67 @@ def test_a_full_gauges_number_fits_inside_it():
     gauge = cn001.GAUGE_RIGHT - cn001.GAUGE_LEFT
     assert cn001.text_width("100%", 3) <= gauge
     assert cn001.STRIP_MARGIN <= cn001.GAUGE_LEFT and cn001.GAUGE_RIGHT <= cn001.KEY_PIXELS - cn001.STRIP_MARGIN
+
+
+# -- the plan key (ADR 0020) ---------------------------------------------------
+
+
+def test_a_plan_with_one_gauge_leaves_the_middle_dark():
+    panels = cn001.strip_panels(copilot_reading(percent=20.4), WALL, stale=False)
+    assert (panels[TOP].label, panels[TOP].text) == ("MONTH", "20%")
+    assert panels[MIDDLE] is None
+    assert (panels[BOTTOM].label, panels[BOTTOM].text) == ("RESET", "3D0H")
+
+
+def test_a_spent_month_with_overage_is_red_but_its_countdown_is_not():
+    panels = cn001.strip_panels(copilot_reading(percent=100.0), WALL, stale=False)
+    assert panels[TOP].colour == cn001.MARK_COLOUR["b"]
+    assert panels[BOTTOM].colour == cn001.GAUGE, "paying past the allowance is not being stopped"
+    stopped = cn001.strip_panels(copilot_reading(percent=100.0, stops=True), WALL, stale=False)
+    assert stopped[BOTTOM].colour == cn001.MARK_COLOUR["b"]
+
+
+def test_every_plan_has_a_logo_and_a_colour_of_its_own():
+    from herdrkeys.plans import PLANS
+
+    for name, plan in PLANS.items():
+        assert name in logos.names()
+        assert plan.colour != cn001.OFF
+    assert len({plan.colour for plan in PLANS.values()}) == len(PLANS)
+
+
+def plan_board():
+    hid, clock = FakeHid(), Clock()
+    board = cn001.CN001Device(hid, clock=clock, wall=Clock(WALL))
+    board.send_frame(frame({}))
+    return hid, clock, board
+
+
+def test_the_plan_key_is_dark_until_told_whose_usage_the_strip_shows():
+    hid, _clock, _board = plan_board()
+    assert drawn(hid).get(cn001.PLAN_HARDWARE_KEY, b"") == b""
+
+
+def test_the_plan_key_wears_the_shown_plans_logo_on_its_colour():
+    from herdrkeys.plans import PLANS
+
+    hid, clock, board = plan_board()
+    board.show_usage("claude", None, stale=False)
+    board.animate(clock())
+    assert board._wanted(clock())[cn001.PLAN_HARDWARE_KEY] == cn001.Look(PLANS["claude"].colour, logo="claude")
+    assert drawn(hid)[cn001.PLAN_HARDWARE_KEY] == bytes(PLANS["claude"].colour)
+    assert all(drawn(hid).get(key, b"") == b"" for key in cn001.STRIP_KEYS), "a plan never known is dark"
+    board.show_usage("copilot", copilot_reading(), stale=False)
+    board.animate(clock())
+    assert drawn(hid)[cn001.PLAN_HARDWARE_KEY] == bytes(PLANS["copilot"].colour)
+
+
+def test_a_press_on_the_plan_key_flashes_it_and_nothing_else():
+    hid, clock, board = plan_board()
+    board.show_usage("claude", None, stale=False)
+    board.flash(PLAN_KEY)
+    assert drawn(hid)[cn001.PLAN_HARDWARE_KEY] == bytes(cn001.FLASH)
+    assert drawn(hid)[cn001.SLOT_TO_KEY[FN_SLOT]] != bytes(cn001.FLASH)
+    clock.now += cn001.FLASH_SECONDS
+    board.animate(clock())
+    assert drawn(hid)[cn001.PLAN_HARDWARE_KEY] != bytes(cn001.FLASH)

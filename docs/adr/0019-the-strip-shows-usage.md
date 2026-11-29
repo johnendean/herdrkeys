@@ -9,6 +9,9 @@ Accepted
 Takes up the **strip** that ADR 0014 left dark. Adds a second outside source
 beside Herdr. The frame, the Keybow and the TUI are unchanged.
 
+Amended by ADR 0020: the strip shows whichever plan is shown, and only that
+plan is polled.
+
 ## Context
 
 The CN001 has three small displays to the right of its keys. They report
