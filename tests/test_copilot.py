@@ -125,6 +125,19 @@ def test_no_gh_is_refused_for_the_run_but_logged_out_is_only_unknown_for_now():
         copilot.read_token(run=runner(stdout="\n"), find=lambda: "gh")
 
 
+def test_a_stalled_gh_is_only_unknown_for_now_not_a_hang():
+    calls = []
+
+    def stalls(args, **kwargs):
+        calls.append(kwargs)
+        raise subprocess.TimeoutExpired(args, kwargs["timeout"])
+
+    with pytest.raises(UsageError, match="gh") as caught:
+        copilot.read_token(run=stalls, find=lambda: "gh")
+    assert not isinstance(caught.value, CredentialRefused)
+    assert calls[0]["timeout"] == copilot.GH_TIMEOUT
+
+
 def test_gh_is_found_where_homebrew_puts_it_when_launchd_s_path_has_none(monkeypatch, tmp_path):
     gh = tmp_path / "gh"
     gh.write_text("")

@@ -39,3 +39,9 @@ def test_an_unknown_or_repeated_plan_is_left_out_and_a_wrong_shape_is_the_defaul
     assert load('plans = ["chatgpt", "claude", "claude"]').plans == ("claude",)
     assert "no plan called 'chatgpt'" in caplog.text
     assert load('plans = "claude"').plans == ("claude", "copilot")
+
+
+def test_a_plan_that_is_not_a_name_is_left_out_not_a_crash(load, caplog):
+    # A nested array or inline table is valid TOML, and unhashable.
+    assert load('plans = [["claude"], {name = "copilot"}, 3, "claude"]').plans == ("claude",)
+    assert "no plan called" in caplog.text

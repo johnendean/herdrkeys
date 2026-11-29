@@ -27,6 +27,10 @@ URL = "https://api.github.com/copilot_internal/user"
 # launchd starts the daemon with a bare PATH, which has no Homebrew in it.
 GH_FALLBACKS = ("/opt/homebrew/bin/gh", "/usr/local/bin/gh")
 
+# `gh auth token` reads a file or the Keychain and asks nothing, so a run this
+# long has stalled. Unlike `security`, there is no dialog it may be waiting on.
+GH_TIMEOUT = 10.0
+
 
 def find_gh() -> str | None:
     found = shutil.which("gh")
@@ -46,7 +50,14 @@ def read_token(*, run=subprocess.run, find=find_gh) -> str:
     if gh is None:
         raise CredentialRefused("no gh CLI found; install it and run `gh auth login`")
     try:
-        result = run([gh, "auth", "token", "--hostname", "github.com"], capture_output=True, text=True)
+        result = run(
+            [gh, "auth", "token", "--hostname", "github.com"],
+            capture_output=True,
+            text=True,
+            timeout=GH_TIMEOUT,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise UsageError(f"gh auth token did not answer in {GH_TIMEOUT:g}s") from exc
     except OSError as exc:
         raise CredentialRefused(f"cannot run gh: {exc}") from exc
     token = result.stdout.strip()

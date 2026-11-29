@@ -92,7 +92,9 @@ def _plans(value: object) -> tuple[str, ...]:
         return DEFAULT_PLANS
     plans: list[str] = []
     for name in value:
-        if name not in PLANS:
+        # A nested array or inline table is valid TOML but unhashable, so it
+        # cannot be looked up: it is not a plan's name either way.
+        if not isinstance(name, str) or name not in PLANS:
             log.warning("config: no plan called %r; known plans are %s", name, ", ".join(PLANS))
         elif name not in plans:
             plans.append(name)
