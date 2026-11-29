@@ -25,7 +25,8 @@ from typing import NamedTuple
 from .device import DeviceError
 from .macos import HidDevice, encode_jpeg, find_hid, release
 from . import logos
-from .model import FN_SLOT, GIT_SLOT, MIC_SLOT, RETURN_SLOT, Frame
+from .model import FN_SLOT, GIT_SLOT, MIC_SLOT, PLAN_KEY, RETURN_SLOT, Frame
+from .plans import PLANS
 
 VENDOR_ID = 0x1500
 PRODUCT_ID = 0x3003
@@ -52,17 +53,18 @@ def hardware_key(row: int, column: int) -> int:
 
 
 # Agents read like the agents pane beside it: the first ten, left to right
-# across the top two rows. The feature row is the bottom row in the Keybow's
-# order: the microphone and return keys at its left, the git and function keys
-# at its right, and the one between them holds nothing (ADR 0017).
+# across the top two rows. The feature row is the bottom row: the microphone
+# and return keys at its left (ADR 0017), then the function key, the git key,
+# and in the corner beside the strip the plan key, which labels it (ADR 0020).
 SLOT_TO_KEY: dict[int, int] = {
     **{slot: hardware_key(slot // COLUMNS, slot % COLUMNS) for slot in range(10)},
     MIC_SLOT: hardware_key(2, 0),
     RETURN_SLOT: hardware_key(2, 1),
+    FN_SLOT: hardware_key(2, 2),
     GIT_SLOT: hardware_key(2, 3),
-    FN_SLOT: hardware_key(2, 4),
 }
 KEY_TO_SLOT = {key: slot for slot, key in SLOT_TO_KEY.items()}
+PLAN_HARDWARE_KEY = hardware_key(2, 4)
 ALL_KEYS = tuple(range(1, ROWS * COLUMNS + 1))
 
 
@@ -447,8 +449,9 @@ def _turned(shown: list[list[RGB]]) -> bytes:
 
 # -- the strip -------------------------------------------------------------
 #
-# Three displays right of the keys, top to bottom: the 5-hour session, the
-# weekly limit, and how long until you can work again (ADR 0019). They take a
+# Three displays right of the keys, top to bottom: the shown plan's gauges --
+# for Claude the 5-hour session and the weekly limit -- and how long until you
+# can work again (ADRs 0019, 0020). They take a
 # key's 96 pixels and its quarter turn, but crop a few pixels at the edges, so
 # nothing is drawn within STRIP_MARGIN of one. A saturated colour means what
 # here too: a gauge is light grey, amber when nearly spent, red once it is, and
@@ -505,7 +508,12 @@ def countdown(seconds: float) -> str:
 
 
 def strip_panels(reading, wall: float, *, stale: bool) -> dict[int, Panel | None]:
-    """What each strip display shows at `wall`; None while usage has never been known."""
+    """What each strip display shows at `wall`; None for a dark one.
+
+    Dark everywhere while usage has never been known. Otherwise the top two
+    are the plan's gauges, top first -- a plan with one leaves the middle dark
+    -- and the bottom is how long until you can work again (ADR 0020).
+    """
     if reading is None:
         return dict.fromkeys(STRIP_KEYS)
     now = reading.at(wall)
@@ -516,9 +524,11 @@ def strip_panels(reading, wall: float, *, stale: bool) -> dict[int, Panel | None
         colour = MARK_COLOUR["b"]
     else:
         colour = GAUGE
+    gauges = [_gauge(gauge.label, gauge.limit, stale) for gauge in now.gauges[:2]]
+    gauges += [None] * (2 - len(gauges))
     return {
-        STRIP_KEYS[0]: _gauge("5H", now.session, stale),
-        STRIP_KEYS[1]: _gauge("WEEK", now.weekly, stale),
+        STRIP_KEYS[0]: gauges[0],
+        STRIP_KEYS[1]: gauges[1],
         STRIP_KEYS[2]: Panel("RESET", "-" if free is None else countdown(free - wall), colour, None, stale),
     }
 
@@ -543,6 +553,8 @@ FONT: dict[str, tuple[str, ...]] = {
     "H": ("10001", "10001", "10001", "11111", "10001", "10001", "10001"),
     "K": ("10001", "10010", "10100", "11000", "10100", "10010", "10001"),
     "M": ("10001", "11011", "10101", "10101", "10001", "10001", "10001"),
+    "N": ("10001", "11001", "10101", "10011", "10001", "10001", "10001"),
+    "O": ("01110", "10001", "10001", "10001", "10001", "10001", "01110"),
     "R": ("11110", "10001", "10001", "11110", "10100", "10010", "10001"),
     "S": ("01111", "10000", "10000", "01110", "00001", "00001", "11110"),
     "T": ("11111", "00100", "00100", "00100", "00100", "00100", "00100"),
@@ -630,6 +642,7 @@ class CN001Device:
         self._wall = wall  # the strip counts down to moments on the calendar, not the loop's clock
         self._usage = None
         self._usage_stale = False
+        self._plan: str | None = None  # the plan the strip shows; None with no plans
         self._panels: dict[Panel, bytes] = {}
         # Asked on every draw rather than once, so the permission switched off
         # or back on in System Settings shows on the keys straight away. (A
@@ -637,7 +650,7 @@ class CN001Device:
         self._can_type = can_type
         self._frame: Frame | None = None
         self._flash_until = 0.0
-        self._flash_slot: int | None = None
+        self._flash_slot: int | str | None = None
         self._drawn: dict[int, Look] = {}
         self._jpegs: dict[Look, bytes] = {}
         self.firmware = "Soomfon CN001"
@@ -676,15 +689,25 @@ class CN001Device:
             self._panels[panel] = jpeg
         return jpeg
 
-    def show_usage(self, reading, *, stale: bool) -> None:
-        """What the strip should say from now on; drawn on the next redraw (ADR 0019)."""
+    def show_usage(self, plan: str, reading, *, stale: bool) -> None:
+        """Whose usage the strip shows, and what it says; drawn on the next redraw (ADRs 0019, 0020)."""
+        self._plan = plan
         self._usage = reading
         self._usage_stale = stale
+
+    def _plan_look(self, now: float) -> Look:
+        plan = PLANS.get(self._plan) if self._plan else None
+        if plan is None:
+            return DARK  # no plans: no strip, and nothing for this key to label
+        if now < self._flash_until and self._flash_slot == PLAN_KEY:
+            return Look(FLASH)
+        return Look(plan.colour, logo=plan.name if plan.name in logos.names() else None)
 
     def _wanted(self, now: float) -> dict[int, Look | Panel]:
         wanted: dict[int, Look | Panel] = {key: DARK for key in ALL_KEYS}
         for key, panel in strip_panels(self._usage, self._wall(), stale=self._usage_stale).items():
             wanted[key] = DARK if panel is None else panel
+        wanted[PLAN_HARDWARE_KEY] = self._plan_look(now)
         if self._frame is None:
             return wanted
         # A flash names its key; one that names none is the function key's.
@@ -733,7 +756,7 @@ class CN001Device:
         if not self._redraw(self._clock()):
             self._write(heartbeat())
 
-    def flash(self, slot: int | None = None) -> None:
+    def flash(self, slot: int | str | None = None) -> None:
         self._flash_until = self._clock() + FLASH_SECONDS
         self._flash_slot = slot
         self._redraw(self._clock())
@@ -746,17 +769,19 @@ class CN001Device:
             return None
         return next_change(self._frame.keys, now, self._flash_until)
 
-    def read_keys(self) -> list[tuple[int, bool]]:
-        keys = []
+    def read_keys(self) -> list[tuple[int | str, bool]]:
+        keys: list[tuple[int | str, bool]] = []
         for report in self._hid.read():
             parsed = parse_input(report)
             if parsed is None:
                 continue
             key, down = parsed
-            # Both edges, as on the Keybow. A key that holds no slot -- the
-            # one between return and git -- does nothing.
+            # Both edges, as on the Keybow. The plan key holds no slot, so it
+            # is reported by name; the strip reports nothing at all.
             if key in KEY_TO_SLOT:
                 keys.append((KEY_TO_SLOT[key], down))
+            elif key == PLAN_HARDWARE_KEY:
+                keys.append((PLAN_KEY, down))
         return keys
 
     def close(self) -> None:

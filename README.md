@@ -153,27 +153,37 @@ press on either means the same thing.
 ```
 [ 0      ] [ 1      ] [ 2      ] [ 3      ] [ 4      ] | 5h session
 [ 5      ] [ 6      ] [ 7      ] [ 8      ] [ 9      ] | week
-[12 mic  ] [13 ret  ] [ -      ] [14 git  ] [15 fn   ] | reset in
+[12 mic  ] [13 ret  ] [15 fn   ] [14 git  ] [ plan   ] | reset in
 ```
 
 Agents read left to right across the top two rows, like the agents pane
 beside it, so it shows the first ten; the eleventh and twelfth are on the
 Keybow only, though the function key pressed on either board still reaches
-them. The feature row is the bottom row in the Keybow's order: the microphone and
-return keys at its left, each drawing its symbol in the microphone's cyan, and
-the git and function keys at its right; the key between them is dark. The strip
-to the right reports nothing when pressed; it shows your Claude plan's usage.
+them. The feature row is the bottom row: the microphone and return keys at its
+left, each drawing its symbol in the microphone's cyan, then the function and
+git keys, and in the corner beside the strip the **plan key**. The strip
+to the right reports nothing when pressed; it shows a plan's usage, and the
+plan key says whose.
 
-**The strip** shows how much of your Claude plan's rate limits you have used:
-the 5-hour session at the top and the weekly limit in the middle, each as a
-gauge with its percentage, and at the bottom how long until you can work again.
-A gauge turns amber at 80% and red once the limit is spent, and the countdown
-turns red with it. The daemon asks Anthropic once a minute while a CN001 is
-attached, using Claude Code's own sign-in from the Keychain, which it reads and
-never changes. The first time, macOS may ask whether `security` may read
-`Claude Code-credentials`; allow it. The strip stays dark until usage is first
-known, and goes grey when its reading is more than five minutes old. `doctor`
-says why, and `usage = false` in `config.toml` turns it off. See ADR 0019.
+**The strip** shows how much of a plan's limits you have used, and **the plan
+key** wears that plan's logo. Press it to show the next plan; it starts on the
+first every time the daemon does. For **Claude**, the 5-hour session is at the
+top and the weekly limit in the middle, each as a gauge with its percentage,
+and at the bottom how long until you can work again. For **Copilot**, the top
+is the month's premium requests, the middle is dark, and the bottom counts
+down to the monthly reset. A gauge turns amber at 80% and red once the limit is
+spent, and the countdown turns red with it -- but only if that stops you:
+where Copilot lets you pay past the allowance, it stays grey.
+
+Only the plan on the strip is asked about, once a minute while a CN001 is
+attached, and straight away when you switch to it if its reading is due.
+Claude's usage comes from Anthropic using Claude Code's own sign-in from the
+Keychain, and Copilot's from GitHub using the `gh` CLI's login; both are read
+and never changed. The first time, macOS may ask whether `security` may read
+`Claude Code-credentials`; allow it. The strip stays dark until a plan's usage
+is first known, and goes grey when its reading is more than five minutes old.
+`doctor` reports each plan, and `plans` in `config.toml` chooses which are shown
+and in what order; `plans = []` turns the strip off. See ADRs 0019 and 0020.
 
 The CN001 cannot type, so the daemon types for it, which needs **Accessibility
 permission**. The first time you press its microphone or return key without it,
@@ -319,7 +329,7 @@ terminal_app      = ""      # override the auto-detected .app bundle
 serial_port       = ""      # override the auto-discovered data port
 socket_path       = ""      # override the Herdr socket
 cn001_brightness  = 80      # the CN001's panel, 0-100
-usage             = true    # the CN001 strip shows Claude plan usage (ADR 0019)
+plans             = ["claude", "copilot"]  # the CN001 strip's plans, in order; [] is off (ADR 0020)
 ```
 
 Keys are numbered row-major with key 0 bottom-left, following PMK's own

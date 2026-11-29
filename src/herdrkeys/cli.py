@@ -11,6 +11,7 @@ import os
 import subprocess
 
 from . import activate, cn001, discovery, herdr, herdr_state, macos, provision, usage
+from .plans import PLANS
 from .config import Config
 from .paths import resolve_config
 from .daemon import PROCESS_MARKER, Daemon, Restart
@@ -99,17 +100,15 @@ def _cn001_report(daemon_pid: int | None) -> tuple[bool, bool, str]:
     return True, True, f"{where}  ok"
 
 
-def _usage_report(config: Config) -> str:
-    """What the CN001's strip would show (ADR 0019). Never a failure: the boards work without it."""
-    if not config.usage:
-        return "off in config"
+def _usage_report(name: str) -> str:
+    """What the CN001's strip would show for one plan (ADRs 0019, 0020). Never a failure: the boards work without it."""
     try:
-        now = usage.current()
+        now = PLANS[name].ask()
     except usage.UsageError as exc:
         return f"UNKNOWN  ({exc})"
-    parts = []
-    for name, limit in (("session", now.session), ("weekly", now.weekly)):
-        parts.append(f"{name} {limit.percent:g}%" if limit else f"{name} none")
+    parts = [f"{gauge.label} {gauge.limit.percent:g}%" if gauge.limit else f"{gauge.label} none" for gauge in now.gauges]
+    if not now.stops:
+        parts.append("overage allowed")
     return "ok  (" + ", ".join(parts) + ")"
 
 
@@ -178,7 +177,10 @@ def doctor(config: Config) -> int:
 
     print(f"cn001            {cn001_line}")
     if cn001_present:
-        print(f"usage            {_usage_report(config)}")
+        if not config.plans:
+            print("usage            off in config")
+        for name in config.plans:
+            print(f"usage {name:<10} {_usage_report(name)}")
     if cn001_present:
         ok = ok and cn001_ok
     elif not ports:

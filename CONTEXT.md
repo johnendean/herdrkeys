@@ -100,7 +100,8 @@ flickers for the same reasons a reorder would. A transition into `blocked` is
 never settled.
 
 **Function key** — Slot 15. Focuses the next agent needing attention, and is the
-only key that shows whether the daemon can see Herdr at all.
+only key that shows whether the daemon can see Herdr at all. On the CN001 it
+sits in the middle of the bottom row, giving the corner to the plan key.
 
 **Git key** — Slot 14. Opens, in a browser, the most specific place the focused
 agent's repository has to offer: its **pull request** if it has one; otherwise
@@ -154,10 +155,20 @@ report nothing when pressed, so they hold no slot and are not part of the
 frame; only the CN001 has one. Not "the screen": it is three displays, each
 drawn on its own.
 
-**Usage** — How much of your Claude plan's rate limits you have used: the
-share of each limit's window spent, and when that window resets. It belongs to
-the account, not to any agent, so it is the same whichever agent is focused
-and however many are running. It is not a token count and not how full an
+**Plan** — A subscription whose limits the strip can show: Claude, Copilot,
+and later others such as ChatGPT. A plan is not an agent: Codex and ChatGPT
+spend one plan, and a Copilot plan belongs to a GitHub account whether or not
+any agent is running. Which plans there are is configured; one is **shown** at
+a time, and the first is shown on every start.
+
+**Plan key** — The CN001's bottom-right key. It wears the shown plan's logo,
+so it says whose usage the strip is showing, and a press shows the next plan.
+It holds no slot and is not part of the frame: like the strip, only the CN001
+has one. With one plan configured it says whose and a press does nothing.
+
+**Usage** — How much of the shown plan's limits you have used: the share of
+each limit spent, and when it resets. It belongs to the plan, not to any agent,
+so it is the same whichever agent is focused and however many are running. It is not a token count and not how full an
 agent's context is; Herdr's pane `tokens` are colours and unrelated. Shown on
 the **strip**, which is dark until usage has been known once. After that the
 strip always shows the last usage known, and says when that is out of date

@@ -25,8 +25,9 @@ from .config import Config
 from .device import Device, DeviceError, SerialDevice
 from .herdr_state import HerdrState
 from .microphone import Microphone, Typist
-from .model import FN_SLOT, GIT_SLOT, MIC_SLOT, RETURN_SLOT, Frame
+from .model import FN_SLOT, GIT_SLOT, MIC_SLOT, PLAN_KEY, RETURN_SLOT, Frame
 from .paths import legacy_slot_map_path
+from .plans import PLANS
 from .settling import OrderSettler, Settler
 
 log = logging.getLogger("herdrkeys")
@@ -192,8 +193,14 @@ class Daemon:
         # than done from the worker.
         self._git_lookup: Future | None = None
         self._spawn = _in_background
-        # The plan's usage, for any board with a strip to show it on (ADR 0019).
-        self.usage = usage_module.Poller()
+        # Each plan's usage, for any board with a strip to show it on (ADRs
+        # 0019, 0020). Only the shown plan is asked about; the others keep
+        # their last reading for when they are shown again. The first is
+        # shown on every start: nothing is remembered between runs.
+        self.usage: dict[str, usage_module.Poller] = {
+            name: usage_module.Poller(ask=PLANS[name].ask, name=name) for name in config.plans
+        }
+        self.shown_plan: str | None = config.plans[0] if config.plans else None
         # The one microphone, and what types for a board that cannot (ADR 0017).
         if host_typist is None:
             from .macos import HostTypist
@@ -517,8 +524,16 @@ class Daemon:
         )
         self._quietly(self.host_typist.ask)
 
-    def handle_key(self, board: Board, slot: int, down: bool, now: float) -> None:
+    def handle_key(self, board: Board, slot: int | str, down: bool, now: float) -> None:
         device = board.device
+        if slot == PLAN_KEY:
+            if down:
+                self._next_plan()
+                try:
+                    device.flash(PLAN_KEY)  # heard you, even with one plan to show
+                except DeviceError as exc:
+                    self._drop_board(board, now, str(exc))
+            return
         if slot in (MIC_SLOT, RETURN_SLOT) and down:
             # Without the permission macOS drops what we post without a word,
             # so a press that cannot type says so on the key you pressed
@@ -623,20 +638,33 @@ class Daemon:
             mic=self.microphone.state,
         )
 
+    def _next_plan(self) -> None:
+        """Show the next plan on the strip. Its poller asks at once if its reading is due."""
+        plans = list(self.usage)
+        if self.shown_plan in plans:
+            self.shown_plan = plans[(plans.index(self.shown_plan) + 1) % len(plans)]
+            log.info("strip shows %s usage", self.shown_plan)
+
     def _shows_usage(self, device: Device) -> bool:
-        return self.config.usage and hasattr(device, "show_usage")
+        return self.shown_plan is not None and hasattr(device, "show_usage")
 
     def _poll_usage(self, now: float) -> None:
-        """Keep usage fresh, but only while a board has somewhere to show it."""
+        """Keep the shown plan's usage fresh, but only while a board has somewhere to show it.
+
+        Every poller is ticked, so an answer that was on its way when its plan
+        stopped being shown is still collected.
+        """
         wanted = any(self._shows_usage(board.device) for board in self._connected())
-        self.usage.tick(now, wanted=wanted)
+        for name, poller in self.usage.items():
+            poller.tick(now, wanted=wanted and name == self.shown_plan)
 
     def _push(self, frame: Frame, now: float) -> None:
         for board in self._connected():
             due = now - board.last_push_at >= HEARTBEAT_SECONDS
             try:
                 if self._shows_usage(board.device):
-                    board.device.show_usage(self.usage.reading, stale=self.usage.stale(now))
+                    shown = self.usage[self.shown_plan]
+                    board.device.show_usage(self.shown_plan, shown.reading, stale=shown.stale(now))
                 if frame != board.last_frame or due:
                     board.device.send_frame(frame)
                     board.last_frame = frame
