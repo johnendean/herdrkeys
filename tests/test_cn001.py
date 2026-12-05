@@ -748,3 +748,13 @@ def test_a_press_on_the_plan_key_flashes_it_and_nothing_else():
     clock.now += cn001.FLASH_SECONDS
     board.animate(clock())
     assert drawn(hid)[cn001.PLAN_HARDWARE_KEY] != bytes(cn001.FLASH)
+
+
+def test_a_press_on_the_plan_key_flashes_it_even_with_no_plans():
+    # With the strip off the key is dark, but a press is still heard (ADR 0020).
+    hid, clock, board = plan_board()
+    board.flash(PLAN_KEY)
+    assert drawn(hid)[cn001.PLAN_HARDWARE_KEY] == bytes(cn001.FLASH)
+    clock.now += cn001.FLASH_SECONDS
+    board.animate(clock())
+    assert drawn(hid).get(cn001.PLAN_HARDWARE_KEY, b"") != bytes(cn001.FLASH)

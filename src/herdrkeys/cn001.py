@@ -696,11 +696,12 @@ class CN001Device:
         self._usage_stale = stale
 
     def _plan_look(self, now: float) -> Look:
+        # A press is heard even with no plans to switch between (ADR 0020).
+        if now < self._flash_until and self._flash_slot == PLAN_KEY:
+            return Look(FLASH)
         plan = PLANS.get(self._plan) if self._plan else None
         if plan is None:
             return DARK  # no plans: no strip, and nothing for this key to label
-        if now < self._flash_until and self._flash_slot == PLAN_KEY:
-            return Look(FLASH)
         return Look(plan.colour, logo=plan.name if plan.name in logos.names() else None)
 
     def _wanted(self, now: float) -> dict[int, Look | Panel]:
