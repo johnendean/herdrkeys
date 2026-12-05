@@ -37,11 +37,12 @@ def no_real_keystrokes(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def no_real_usage(monkeypatch):
-    """And for the Keychain and the network: a test must never ask Anthropic.
+    """And for the Keychain and the network: a test must never ask for usage.
 
-    The daemon polls usage while a board with a strip is attached (ADR 0019),
-    which reads Claude Code's real credential -- possibly raising macOS's
-    Keychain dialog -- and makes a real request.
+    The daemon polls the shown plan's usage while a board with a strip is
+    attached (ADRs 0019, 0020), which reads a real credential -- Claude Code's
+    possibly raising macOS's Keychain dialog, or `gh`'s -- and makes a real
+    request.
 
     The real poller asks on a worker thread and catches whatever the asking
     raises, so raising here would only be logged and the test would pass
@@ -50,18 +51,23 @@ def no_real_usage(monkeypatch):
     """
     import threading
 
-    from herdrkeys import usage
+    from herdrkeys import copilot, usage
 
     attempts = []
 
-    def refuse():
-        attempts.append(threading.current_thread().name)
-        raise usage.UsageError("a test tried to ask Anthropic for usage")
+    def refusing(where):
+        def refuse():
+            attempts.append((where, threading.current_thread().name))
+            raise usage.UsageError(f"a test tried to ask {where} for usage")
 
-    monkeypatch.setattr(usage, "current", refuse)
+        return refuse
+
+    monkeypatch.setattr(usage, "current", refusing("Anthropic"))
+    monkeypatch.setattr(copilot, "current", refusing("GitHub"))
     yield
     # A real poller's worker may still be starting; give it the chance to be seen.
     for thread in threading.enumerate():
         if thread.name == "usage":
             thread.join(timeout=1.0)
-    assert not attempts, "a test tried to ask Anthropic for usage: give its Poller an `ask`"
+    for where, _thread in attempts:
+        pytest.fail(f"a test tried to ask {where} for usage: give its Poller an `ask`")

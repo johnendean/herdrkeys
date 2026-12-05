@@ -1246,33 +1246,55 @@ def test_a_keybow_that_cannot_be_told_to_type_is_dropped_not_the_daemon(two_boar
 # -- usage on the strip (ADR 0019) ------------------------------------------------
 
 from herdrkeys import usage as usage_module  # noqa: E402
+from herdrkeys.model import PLAN_KEY  # noqa: E402
 
 
 class StripDevice(FakeDevice):
-    """A board with a strip, like the CN001."""
+    """A board with a strip and a plan key, like the CN001."""
 
     def __init__(self):
         super().__init__()
         self.shown = []
 
-    def show_usage(self, reading, *, stale):
-        self.shown.append((reading, stale))
+    def show_usage(self, plan, reading, *, stale):
+        self.shown.append((plan, reading, stale))
 
 
-READING = usage_module.Usage(usage_module.Limit(7.0, None), usage_module.Limit(9.0, None))
+def plan_reading(percent):
+    return usage_module.Usage((usage_module.Gauge("5H", usage_module.Limit(percent, None)),))
 
 
-def usage_rig(rig, *, enabled=True):
+READING = plan_reading(7.0)
+COPILOT = plan_reading(20.0)
+
+
+def usage_rig(rig, *, plans=("claude", "copilot")):
     instance, keybow, _, _ = rig
-    instance.config.usage = enabled
+    instance.config.plans = plans
     asked = []
 
-    def ask():
-        asked.append(1)
-        return READING
+    def asking(name, answer):
+        def ask():
+            asked.append(name)
+            return answer
 
-    instance.usage = usage_module.Poller(ask=ask, spawn=lambda work: work())
+        return ask
+
+    answers = {"claude": READING, "copilot": COPILOT}
+    instance.usage = {
+        name: usage_module.Poller(ask=asking(name, answers[name]), spawn=lambda work: work(), name=name)
+        for name in plans
+    }
+    instance.shown_plan = plans[0] if plans else None
     return instance, keybow, asked
+
+
+def with_strip(instance):
+    strip = StripDevice()
+    board = daemon_module.Board("cn001", lambda now: strip, Backoff(0.0, 0.0))
+    board.device = strip
+    instance.boards.append(board)
+    return strip
 
 
 def test_usage_is_not_asked_for_with_no_board_to_show_it_on(rig):
@@ -1281,26 +1303,80 @@ def test_usage_is_not_asked_for_with_no_board_to_show_it_on(rig):
     assert asked == []
 
 
-def test_a_board_with_a_strip_is_shown_usage_and_how_old_it_is(rig):
+def test_a_board_with_a_strip_is_shown_the_first_plans_usage_and_how_old_it_is(rig):
     instance, _keybow, asked = usage_rig(rig)
-    strip = StripDevice()
-    board = daemon_module.Board("cn001", lambda now: strip, Backoff(0.0, 0.0))
-    board.device = strip
-    instance.boards.append(board)
+    strip = with_strip(instance)
     instance._poll_usage(0.0)
-    assert asked == [1]
+    assert asked == ["claude"], "only the shown plan is asked about"
     instance._push(instance.render(0.0), 0.0)
-    assert strip.shown[-1] == (READING, False)
+    assert strip.shown[-1] == ("claude", READING, False)
     instance._push(instance.render(400.0), 400.0)
-    assert strip.shown[-1] == (READING, True), "five minutes without a reading is stale"
+    assert strip.shown[-1] == ("claude", READING, True), "five minutes without a reading is stale"
 
 
 def test_usage_can_be_turned_off(rig):
-    instance, _keybow, asked = usage_rig(rig, enabled=False)
-    strip = StripDevice()
-    board = daemon_module.Board("cn001", lambda now: strip, Backoff(0.0, 0.0))
-    board.device = strip
-    instance.boards.append(board)
+    instance, _keybow, asked = usage_rig(rig, plans=())
+    strip = with_strip(instance)
     instance._poll_usage(0.0)
     instance._push(instance.render(0.0), 0.0)
     assert asked == [] and strip.shown == []
+
+
+def test_the_plan_key_shows_the_next_plan_and_asks_about_it_straight_away(rig):
+    instance, _keybow, asked = usage_rig(rig)
+    strip = with_strip(instance)
+    instance._poll_usage(0.0)
+    press(instance, strip, PLAN_KEY, 10.0, up_after=0.1)
+    assert instance.shown_plan == "copilot"
+    assert strip.flashed_slots == [PLAN_KEY], "heard you, on the key you pressed"
+    instance._poll_usage(10.2)
+    assert asked == ["claude", "copilot"]
+    instance._push(instance.render(10.2), 10.2)
+    assert strip.shown[-1] == ("copilot", COPILOT, False)
+    instance._poll_usage(70.0)
+    assert asked == ["claude", "copilot"], "Claude is not asked about while Copilot is shown"
+
+
+def test_switching_back_shows_the_last_reading_and_asks_only_when_it_is_due(rig):
+    instance, _keybow, asked = usage_rig(rig)
+    strip = with_strip(instance)
+    instance._poll_usage(0.0)
+    press(instance, strip, PLAN_KEY, 10.0)
+    instance._poll_usage(10.0)
+    press(instance, strip, PLAN_KEY, 20.0)
+    assert instance.shown_plan == "claude", "the last plan wraps round to the first"
+    instance._poll_usage(20.0)
+    assert asked == ["claude", "copilot"], "a reading from 20 seconds ago is not due again"
+    instance._push(instance.render(20.0), 20.0)
+    assert strip.shown[-1] == ("claude", READING, False)
+    instance._poll_usage(60.0)
+    assert asked == ["claude", "copilot", "claude"]
+
+
+def test_with_one_plan_the_plan_key_only_says_it_heard_you(rig):
+    instance, _keybow, _asked = usage_rig(rig, plans=("copilot",))
+    strip = with_strip(instance)
+    press(instance, strip, PLAN_KEY, 0.0)
+    assert instance.shown_plan == "copilot"
+    assert strip.flashed_slots == [PLAN_KEY]
+
+
+def test_the_plan_key_is_not_an_agent_key(rig):
+    instance, _keybow, _asked = usage_rig(rig)
+    strip = with_strip(instance)
+    load(instance, [agent_pane("w1:p1", "done")], None)
+    focused = rig[2]
+    press(instance, strip, PLAN_KEY, 2.0)
+    assert focused == []
+
+
+def test_an_answer_on_its_way_when_its_plan_is_put_away_is_still_collected(rig):
+    instance, _keybow, _asked = usage_rig(rig)
+    with_strip(instance)
+    pending = []
+    instance.usage["claude"] = usage_module.Poller(ask=lambda: READING, spawn=pending.append, name="claude")
+    instance._poll_usage(0.0)
+    instance._next_plan()
+    pending.pop()()
+    instance._poll_usage(1.0)
+    assert instance.usage["claude"].reading == READING

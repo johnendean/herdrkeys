@@ -20,6 +20,11 @@ GIT_SLOT = 14
 FEATURE_SLOTS = (12, 13, 14, 15)
 AGENT_SLOTS = tuple(range(12))  # 0..11, and contiguous: slot n is the nth agent
 
+# The CN001's plan key (ADR 0020). Not a slot: it is in no frame. A board
+# reports a press on it as this rather than as a number, so that nothing can
+# mistake it for one.
+PLAN_KEY = "plan"
+
 PROTOCOL_VERSION = 2
 
 
