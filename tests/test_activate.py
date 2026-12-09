@@ -41,3 +41,37 @@ def test_an_app_name_with_spaces_survives(monkeypatch):
 def test_no_client_means_no_answer(monkeypatch):
     chain(monkeypatch, [(5, 1, "/Users/john/.local/bin/herdr server")])
     assert activate.detect_host_app() is None
+
+
+def test_the_desktop_app_is_not_the_terminal_hosting_the_tui(monkeypatch):
+    # Herdr's desktop app runs a `herdr-core connect` of its own. Taken for a
+    # TUI client, it made every press raise Herdr.app instead of the terminal
+    # the agent was in -- and it is listed first, having the lower pid.
+    chain(monkeypatch, [
+        (33582, 1, "/Applications/Herdr.app/Contents/MacOS/Herdr"),
+        (33649, 33582, "/Users/john/.local/bin/herdr-core connect"),
+        (58676, 1, "/Users/john/.local/bin/herdr server"),
+        (83776, 1, "/Users/john/.local/bin/herdr-core --hc-launchd /tmp/hc-launchd-83770/ready"),
+        (83987, 83776, "/Users/john/.local/share/herdr-core/active/Herdr Core.app/Contents/MacOS/herdr-core hold --socket /x.sock"),
+        (77538, 1, "/Users/john/Library/Application Support/iTerm2/iTermServer-3.7.7 /Users/john/Library/Application Support/iTerm2/iterm2-daemon-1.socket"),
+        (77541, 77538, "/usr/bin/login -fpl john /Applications/iTerm.app/Contents/MacOS/ShellLauncher --launch_shell"),
+        (77542, 77541, "-zsh"),
+        (77710, 77542, "herdr"),
+    ])
+    assert activate.detect_host_app() == "/Applications/iTerm.app"
+
+
+def test_only_the_desktop_app_running_is_no_answer(monkeypatch):
+    chain(monkeypatch, [
+        (33582, 1, "/Applications/Herdr.app/Contents/MacOS/Herdr"),
+        (33649, 33582, "/Users/john/.local/bin/herdr-core connect"),
+    ])
+    assert activate.detect_host_app() is None
+
+
+def test_a_client_started_by_path_or_with_options_is_still_a_client(monkeypatch):
+    chain(monkeypatch, [
+        (3, 2, "/Users/john/.local/bin/herdr --session work"),
+        (2, 1, "/Applications/Ghostty.app/Contents/MacOS/ghostty"),
+    ])
+    assert activate.detect_host_app() == "/Applications/Ghostty.app"
