@@ -234,7 +234,7 @@ and [ADR 0016](docs/adr/0016-the-cn001-draws-a-mark-for-state.md).
 **Quit Soomfon's own Stream Controller app first**: it holds the device, and
 `doctor` will say so. Nothing is installed for the CN001 either -- it is
 driven through IOKit on macOS and `hid.dll` on Windows, and its keys are drawn
-and encoded as JPEGs by herdrkeys itself (ADR 0020).
+and encoded as JPEGs by herdrkeys itself (ADR 0021).
 
 **A crashed daemon leaves the panel lit.** The Keybow notices six seconds of
 silence and shows "no host"; the CN001 keeps whatever it was last sent,
@@ -259,7 +259,7 @@ supported, but Herdr itself still calls plugins on Windows a preview.
 There is one daemon, and Herdr's startup hook starts it each time Herdr starts.
 `herdr plugin update` installs the new build into a fresh directory, and the
 new build's start asks the old daemon to stop and takes over from it. See
-[ADR 0020](docs/adr/0020-a-go-binary-fetched-at-install.md).
+[ADR 0021](docs/adr/0021-a-go-binary-fetched-at-install.md).
 
 ### Uninstall
 
@@ -415,7 +415,7 @@ Soomfon CN001 ──vendor HID, JPEGs───────┤
                                    ordering, settling, attention
                                         │
                                         ▼
-            Herdr's socket, JSON lines (ADR 0021): a Unix socket on
+            Herdr's socket, JSON lines (ADR 0022): a Unix socket on
             macOS, the named pipe \\.\pipe\<socket path> on Windows
                   agent.list (polled, the status source)
                   events.subscribe (pushed, a bonus)

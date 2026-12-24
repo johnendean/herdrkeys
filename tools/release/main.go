@@ -9,7 +9,7 @@
 // which means before CI has built anything. That only works if a build is
 // reproducible: the same source and the same Go give the same bytes on any
 // machine. CI runs `-check` on the tag and refuses to publish on any difference.
-// See ADR 0020.
+// See ADR 0021.
 package main
 
 import (
@@ -26,7 +26,7 @@ import (
 	"strings"
 )
 
-// targets are the platforms the manifest claims (ADR 0020): macOS and Windows,
+// targets are the platforms the manifest claims (ADR 0021): macOS and Windows,
 // each on both architectures. Every one builds without cgo, from any machine.
 var targets = []struct{ goos, goarch string }{
 	{"darwin", "amd64"}, {"darwin", "arm64"},

@@ -19,7 +19,7 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  # Both platforms the manifest claims (ADR 0020). The transport is a Unix
+  # Both platforms the manifest claims (ADR 0021). The transport is a Unix
   # socket on one and a named pipe on the other, and each is tested against a
   # real one; the boards themselves have opt-in tests that need the hardware.
   test:
@@ -119,7 +119,7 @@ jobs:
           if (Test-Path bin/herdrkeys.exe) { Write-Error 'tampered binary left behind'; exit 1 }
           exit 0
 
-  # The firmware stays CircuitPython (ADR 0020), so it is still tested under
+  # The firmware stays CircuitPython (ADR 0021), so it is still tested under
   # CPython: device/code.py run against stand-in libraries, and the logo
   # baker that writes the masks the CN001's drawing embeds.
   firmware:

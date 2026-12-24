@@ -1,4 +1,4 @@
-# 21. Speak Herdr's socket, not its CLI
+# 22. Speak Herdr's socket, not its CLI
 
 Date: 2026-11-06
 
@@ -6,7 +6,7 @@ Date: 2026-11-06
 
 Accepted
 
-Keeps ADR 0001's transport through the port in ADR 0020. Deliberately departs
+Keeps ADR 0001's transport through the port in ADR 0021. Deliberately departs
 from herdrcolor, which talks to Herdr only through the `herdr` CLI.
 
 ## Context

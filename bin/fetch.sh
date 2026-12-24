@@ -5,7 +5,7 @@
 # release asset whose tag is the manifest's `version`, and installs it only if
 # its SHA-256 matches checksums.txt in this commit. A checkout that already has
 # a binary (a developer's `go build`) is left alone. HERDRKEYS_RELEASE_URL
-# replaces the download base, for a mirror or for testing. See ADR 0020.
+# replaces the download base, for a mirror or for testing. See ADR 0021.
 set -eu
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)

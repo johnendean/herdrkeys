@@ -4,7 +4,7 @@ Date: 2026-10-27
 
 ## Status
 
-Superseded by ADR 0020
+Superseded by ADR 0021
 
 Extended ADR 0003 to a board it did not anticipate.
 

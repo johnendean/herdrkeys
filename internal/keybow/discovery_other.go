@@ -3,5 +3,5 @@
 package keybow
 
 // findPorts finds nothing: Linux is not a platform herdrkeys claims
-// (ADR 0020).
+// (ADR 0021).
 func findPorts() []Port { return nil }

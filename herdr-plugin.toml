@@ -3,7 +3,7 @@ name = "herdrkeys"
 # Also the release tag the install fetches (v0.2.0), and herdrkeys' own
 # version: a test holds the binary to it.
 version = "0.2.0"
-# The version the Windows named-pipe naming was checked against (ADR 0021).
+# The version the Windows named-pipe naming was checked against (ADR 0022).
 min_herdr_version = "0.9.5"
 description = "Show Herdr agent state on a Pimoroni Keybow 2040 or a Soomfon CN001, and focus agents from their keys"
 platforms = ["macos", "windows"]
@@ -11,7 +11,7 @@ platforms = ["macos", "windows"]
 # Install fetches the release binary for this platform, checks it against
 # checksums.txt at this commit, and starts the daemon -- so installing is
 # enough on its own, since startup hooks do not run until Herdr next starts.
-# A checkout with a binary of its own skips the download. See ADR 0020.
+# A checkout with a binary of its own skips the download. See ADR 0021.
 [[build]]
 platforms = ["macos"]
 command = ["sh", "./bin/fetch.sh"]

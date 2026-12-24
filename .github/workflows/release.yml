@@ -2,7 +2,7 @@ name: Release
 
 # Publishes the binaries for a version tag. The install downloads them and
 # checks them against checksums.txt in the tagged commit, so this refuses to
-# publish anything that does not reproduce those sums exactly. See ADR 0020.
+# publish anything that does not reproduce those sums exactly. See ADR 0021.
 on:
   push:
     tags: ["v*"]

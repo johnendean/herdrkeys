@@ -1,4 +1,4 @@
-// Package herdr talks to Herdr over its socket API (ADR 0021).
+// Package herdr talks to Herdr over its socket API (ADR 0022).
 //
 // Newline-delimited JSON, over a Unix socket on macOS and a named pipe on
 // Windows. Two connection styles, deliberately:

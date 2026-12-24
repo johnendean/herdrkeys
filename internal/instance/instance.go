@@ -1,5 +1,5 @@
 // Package instance keeps herdrkeys to one daemon, and lets a newer build take
-// over from an older one (ADR 0020).
+// over from an older one (ADR 0021).
 //
 // There is one set of boards, so there is one daemon. The running daemon
 // holds an OS lock on a file in its state directory for as long as it runs --

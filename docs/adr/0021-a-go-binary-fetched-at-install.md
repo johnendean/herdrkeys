@@ -1,4 +1,4 @@
-# 20. A Go binary, fetched at install, replaces bare Python
+# 21. A Go binary, fetched at install, replaces bare Python
 
 Date: 2026-11-06
 
@@ -71,5 +71,5 @@ not the host.
   binary's path and hash, so CN001 dictation must be re-granted after every
   update. ADR 0017's grey keys and log line show when it is needed.
 - The release plumbing is copied from herdrcolor and adapted, not shared.
-  `min_herdr_version` is 0.9.5, the version ADR 0021's pipe naming was checked
+  `min_herdr_version` is 0.9.5, the version ADR 0022's pipe naming was checked
   against.

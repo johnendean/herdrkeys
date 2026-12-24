@@ -9,7 +9,7 @@ Accepted
 Replaces ADR 0014's "Dictation stays on the Keybow". Amends ADR 0006: the
 microphone's state moves to the host, though the Keybow still types for itself.
 
-Amended by ADR 0020's port (2026-11-06). The chord is no longer always Right
+Amended by ADR 0021's port (2026-11-06). The chord is no longer always Right
 Option. The host chooses the **dictation chord**, with a default per platform
 (Right Option on macOS, Ctrl+Win on Windows, since Right Alt is AltGr on many
 layouts) and a `config.toml` override. `doctor` checks the chord against the

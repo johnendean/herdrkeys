@@ -23,7 +23,7 @@
 //
 // Protocol 3 carries the dictation chord on every hold, rather than once in
 // the handshake, so the board keeps no setting of its own: what it holds is
-// what the message it is answering said (ADR 0017, as amended for ADR 0020).
+// what the message it is answering said (ADR 0017, as amended for ADR 0021).
 package keybow
 
 import (

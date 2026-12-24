@@ -5,7 +5,7 @@
 # its SHA-256 matches checksums.txt in this commit. A checkout that already has
 # a binary (a developer's `go build`) is left alone. Uses only what ships with
 # Windows PowerShell 5.1. HERDRKEYS_RELEASE_URL replaces the download base,
-# for a mirror or for testing. See ADR 0020.
+# for a mirror or for testing. See ADR 0021.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'  # the progress bar makes downloads crawl
 

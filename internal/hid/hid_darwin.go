@@ -12,7 +12,7 @@ import (
 )
 
 // IOKit and CoreFoundation, through purego: no cgo, so every target builds
-// from one machine (ADR 0020). Every signature is declared exactly; a pointer
+// from one machine (ADR 0021). Every signature is declared exactly; a pointer
 // left to default would be truncated.
 
 const (

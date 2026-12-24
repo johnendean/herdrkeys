@@ -207,7 +207,7 @@ func herdrClients() []uint32 {
 }
 
 // serverPID is the running server's pid, from the marker Herdr leaves at its
-// socket path (`pid:start-time`, ADR 0021), or 0.
+// socket path (`pid:start-time`, ADR 0022), or 0.
 func serverPID() uint32 {
 	appData := os.Getenv("APPDATA")
 	if appData == "" {
