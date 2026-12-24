@@ -92,7 +92,7 @@ footer{color:var(--muted);font-size:14px;border-top:1px solid var(--line);margin
 <text x="334" y="380" font-weight="600">Device and IPC crates (all OSes)</text>
 <text x="334" y="402" font-size="12">HID: hidapi (IOKit / hidraw / hid.dll) ✓</text>
 <text x="334" y="420" font-size="12">JPEG: jpeg-encoder ✓</text>
-<text x="334" y="438" font-size="12">serial: serialport</text>
+<text x="334" y="438" font-size="12">serial: serialport ✓</text>
 <text x="334" y="456" font-size="12">core socket / pipe: interprocess</text>
 <!-- right labels -->
 <text x="860" y="44" text-anchor="middle" font-weight="600">Coding agents</text>
@@ -119,7 +119,7 @@ footer{color:var(--muted);font-size:14px;border-top:1px solid var(--line);margin
 <text x="460" y="553" text-anchor="middle" font-size="12">launchd · systemd · Task Scheduler</text>
 <text x="472" y="514" font-size="12">starts at login</text>
 </svg>
-<figcaption>Solid arrows are the first version. Dashed ones are optional or only for startup. The mint block is the only new logic; the rest is a port of today's Python. ✓ marks a crate already proven against the CN001 on macOS.</figcaption>
+<figcaption>Solid arrows are the first version. Dashed ones are optional or only for startup. The mint block is the only new logic; the rest is a port of today's Python. ✓ marks a crate already proven against the real keypads on macOS.</figcaption>
 </figure>
 
 <div class="cols">
@@ -139,11 +139,13 @@ footer{color:var(--muted);font-size:14px;border-top:1px solid var(--line);margin
 <h2>Proven</h2>
 <ul>
 <li><b>CN001 in Rust.</b> hidapi finds the vendor interface, shares the board with another process, draws a key in about 3 ms with the image encoded, and reads every press as down then up. The release binary is 700 KB.</li>
+<li><b>Keybow in Rust.</b> serialport finds the data port by USB ID, handshakes in under 10 ms, and drives frames, flashes and presses. The board drops a frame older than 6 s, so the daemon must keep resending it.</li>
 <li><b>Daemon to mod by file.</b> A mod picks up dropped files while hidden. <code>herdr-app do &lt;mod&gt;.&lt;cmd&gt;</code> reaches it only while shown, and drops its arguments.</li>
 </ul>
 <h2>Still open</h2>
 <ul>
-<li><b>Keybow serial and the core socket in Rust.</b> Not tested yet: <code>serialport</code>, and <code>interprocess</code> for the Unix socket and Windows named pipe.</li>
+<li><b>Rust or the existing Go port.</b> The <code>go-port</code> branch already ports the daemon, Keybow and CN001 to Go, checked on Windows and macOS. Decide whether to build on it before starting a Rust rewrite.</li>
+<li><b>The core socket in Rust.</b> Not tested yet: <code>interprocess</code> for the Unix socket and Windows named pipe.</li>
 <li><b>Linux and Windows.</b> Only macOS was run. hidapi uses each OS's own HID support, but a udev rule will be needed on Linux.</li>
 <li><b>Project colour.</b> Neither core nor mods expose a space colour, so ADR 0010/0011 need another source, such as a colour derived from the folder.</li>
 <li><b>Unseen <code>done</code>.</b> Core only passes on what the agent reports. The app's "finished while you weren't looking" state needs the mod.</li>
@@ -152,7 +154,7 @@ footer{color:var(--muted);font-size:14px;border-top:1px solid var(--line);margin
 </ul>
 </section>
 </div>
-<footer>Based on two tests run on 24 Dec 2026, against herdr-app 0.1.21, hc 0.1.23 and Rust 1.101. Details are in spike/herdr-app-mod/FINDINGS.md and spike/cn001-rust/FINDINGS.md.</footer>
+<footer>Based on two tests run on 24 Dec 2026, against herdr-app 0.1.21, hc 0.1.23 and Rust 1.101. Details are in spike/herdr-app-mod/FINDINGS.md and spike/cn001-rust/FINDINGS.md (CN001 and Keybow).</footer>
 </main>
 </body>
 </html>

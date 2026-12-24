@@ -1,4 +1,6 @@
-# Spike: can Rust drive the CN001?
+# Spike: can Rust drive the CN001 and the Keybow?
+
+## Soomfon CN001 (`cargo run --release`)
 
 Yes. Run 2026-12-24 on macOS with Rust 1.101, hidapi 2.6.7
 (`macos-shared-device`) and jpeg-encoder 0.7.1, while the herdrkeys daemon
@@ -18,5 +20,27 @@ About 140 lines of Rust. hidapi uses each OS's own HID stack (IOKit,
 hidraw, hid.dll), so the same code should build for Linux and Windows. Only
 macOS was run.
 
-Not covered: the Keybow's serial port (the `serialport` crate) and the
-herdr-core socket / Windows named pipe.
+## Keybow 2040 (`cargo run --release --bin keybow`)
+
+Yes. serialport 4.10.1 and serde_json, with the daemon stopped (serial
+input goes to whichever process reads first, so the two cannot share it).
+
+| Check | Result |
+|---|---|
+| Find the data port by USB ID | interface 3, not the console on 1 |
+| Handshake | hello answered in 3–6 ms; protocol 3, herdrkeys-device/0.10.0 |
+| Frame | every state showed the right colour, confirmed by eye |
+| Presses | 26 events from 13 keys, each down then up; overlapping presses kept their order |
+| Flash | works on the function key (no slot) and the git key (slot 14) |
+
+Two firmware rules any port must keep, both learnt the hard way here:
+
+- A frame older than `HOST_TIMEOUT` (6 s) is dropped and the function key
+  blinks for "no host", so the host must resend frames as a heartbeat.
+- Only the function and git keys flash. A flash for any other slot is ignored.
+
+The board runs the go-port branch's protocol 3 firmware; `main`'s Python
+daemon speaks 2 and refuses it, leaking the port on every retry
+(`SerialDevice.__init__` does not close it when the handshake fails).
+
+Not covered: the herdr-core socket / Windows named pipe.
