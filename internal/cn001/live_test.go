@@ -26,7 +26,7 @@ func TestALiveCN001DrawsAFrame(t *testing.T) {
 	f.Keys[model.GitSlot] = model.CodeGitPage
 	session := usage.Limit{Percent: 42, ResetsAt: time.Now().Add(95 * time.Minute)}
 	weekly := usage.Limit{Percent: 85}
-	d.ShowUsage(&usage.Usage{Session: &session, Weekly: &weekly}, false)
+	d.ShowUsage("claude", claude(&session, &weekly), false)
 	start := time.Now()
 	if err := d.SendFrame(f); err != nil {
 		t.Fatal(err)

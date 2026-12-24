@@ -2,8 +2,9 @@ package cn001
 
 // The strip.
 //
-// Three displays right of the keys, top to bottom: the 5-hour session, the
-// weekly limit, and how long until you can work again (ADR 0019). They take a
+// Three displays right of the keys, top to bottom: the shown plan's gauges --
+// for Claude the 5-hour session and the weekly limit -- and how long until
+// you can work again (ADRs 0019, 0020). They take a
 // key's 96 pixels and its quarter turn, but crop a few pixels at the edges, so
 // nothing is drawn within stripMargin of one. A saturated colour means what
 // here too: a gauge is light grey, amber when nearly spent, red once it is,
@@ -77,8 +78,11 @@ func Countdown(seconds float64) string {
 	return fmt.Sprintf("%dD%dH", hours/24, hours%24)
 }
 
-// StripPanels is what each strip display shows at wall; nil while usage has
-// never been known.
+// StripPanels is what each strip display shows at wall; nil for a dark one.
+//
+// Dark everywhere while usage has never been known. Otherwise the top two are
+// the plan's gauges, top first -- a plan with one leaves the middle dark --
+// and the bottom is how long until you can work again (ADR 0020).
 func StripPanels(reading *usage.Usage, wall time.Time, stale bool) map[int]*Panel {
 	out := map[int]*Panel{StripKeys[0]: nil, StripKeys[1]: nil, StripKeys[2]: nil}
 	if reading == nil {
@@ -92,13 +96,16 @@ func StripPanels(reading *usage.Usage, wall time.Time, stale bool) map[int]*Pane
 	} else if reading.Limited(wall) {
 		colour = markColour['b']
 	}
-	session, week := gauge("5H", now.Session, stale), gauge("WEEK", now.Weekly, stale)
+	for i, g := range now.Gauges[:min(2, len(now.Gauges))] {
+		p := gauge(g.Label, g.Limit, stale)
+		out[StripKeys[i]] = &p
+	}
 	wait := "-"
 	if !free.IsZero() {
 		wait = Countdown(free.Sub(wall).Seconds())
 	}
 	reset := Panel{Label: "RESET", Text: wait, Colour: colour, Stale: stale}
-	out[StripKeys[0]], out[StripKeys[1]], out[StripKeys[2]] = &session, &week, &reset
+	out[StripKeys[2]] = &reset
 	return out
 }
 
@@ -122,6 +129,8 @@ var font = map[rune][]string{
 	'H': {"10001", "10001", "10001", "11111", "10001", "10001", "10001"},
 	'K': {"10001", "10010", "10100", "11000", "10100", "10010", "10001"},
 	'M': {"10001", "11011", "10101", "10101", "10001", "10001", "10001"},
+	'N': {"10001", "11001", "10101", "10011", "10001", "10001", "10001"},
+	'O': {"01110", "10001", "10001", "10001", "10001", "10001", "01110"},
 	'R': {"11110", "10001", "10001", "11110", "10100", "10010", "10001"},
 	'S': {"01111", "10000", "10000", "01110", "00001", "00001", "11110"},
 	'T': {"11111", "00100", "00100", "00100", "00100", "00100", "00100"},

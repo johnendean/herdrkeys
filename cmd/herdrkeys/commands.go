@@ -4,8 +4,10 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"math"
 	"path/filepath"
 	"runtime"
+	"strings"
 
 	"github.com/johnendean/herdrkeys/internal/board"
 	"github.com/johnendean/herdrkeys/internal/chord"
@@ -15,6 +17,7 @@ import (
 	"github.com/johnendean/herdrkeys/internal/host"
 	"github.com/johnendean/herdrkeys/internal/instance"
 	"github.com/johnendean/herdrkeys/internal/keybow"
+	"github.com/johnendean/herdrkeys/internal/plans"
 	"github.com/johnendean/herdrkeys/internal/remote"
 	"github.com/johnendean/herdrkeys/internal/state"
 	"github.com/johnendean/herdrkeys/internal/usage"
@@ -106,7 +109,12 @@ func doctor(w io.Writer) int {
 
 	line(w, "cn001", "%s", cn001Line)
 	if cn001Present {
-		line(w, "usage", "%s", usageReport(cfg))
+		if len(cfg.Plans) == 0 {
+			line(w, "usage", "off in config")
+		}
+		for _, name := range cfg.Plans {
+			line(w, "usage "+name, "%s", usageReport(name))
+		}
 		ok = ok && cn001OK
 	} else if len(ports) == 0 {
 		ok = false
@@ -188,23 +196,31 @@ func gitReport(agents []state.Pane) string {
 	return where
 }
 
-// usageReport is what the CN001's strip would show (ADR 0019). Never a
-// failure: the boards work without it.
-func usageReport(cfg config.Config) string {
-	if !cfg.Usage {
-		return "off in config"
+// usageReport is what the CN001's strip would show for one plan (ADRs 0019,
+// 0020). Never a failure: the boards work without it.
+func usageReport(name string) string {
+	credential := "the gh CLI's login"
+	if name == "claude" {
+		credential = usage.CredentialSource()
 	}
-	now, err := usage.Current()
+	now, err := plans.Known[name].Ask()
 	if err != nil {
-		return fmt.Sprintf("UNKNOWN  (%v; credential: %s)", err, usage.CredentialSource())
+		return fmt.Sprintf("UNKNOWN  (%v; credential: %s)", err, credential)
 	}
-	describe := func(name string, l *usage.Limit) string {
-		if l == nil {
-			return name + " none"
+	var parts []string
+	for _, g := range now.Gauges {
+		if g.Limit == nil {
+			parts = append(parts, g.Label+" none")
+		} else {
+			// To a tenth: Copilot's is 100 less what is left, and float
+			// subtraction leaves 1.7999999999999972 where 1.8 was meant.
+			parts = append(parts, fmt.Sprintf("%s %g%%", g.Label, math.Round(g.Limit.Percent*10)/10))
 		}
-		return fmt.Sprintf("%s %g%%", name, l.Percent)
 	}
-	return fmt.Sprintf("ok  (%s, %s; credential: %s)", describe("session", now.Session), describe("weekly", now.Weekly), usage.CredentialSource())
+	if now.Overage {
+		parts = append(parts, "overage allowed")
+	}
+	return fmt.Sprintf("ok  (%s; credential: %s)", strings.Join(parts, ", "), credential)
 }
 
 // flowReport checks the chord against the push-to-talk binding Wispr Flow

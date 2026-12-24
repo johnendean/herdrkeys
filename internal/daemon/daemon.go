@@ -20,6 +20,7 @@ import (
 	"github.com/johnendean/herdrkeys/internal/config"
 	"github.com/johnendean/herdrkeys/internal/microphone"
 	"github.com/johnendean/herdrkeys/internal/model"
+	"github.com/johnendean/herdrkeys/internal/plans"
 	"github.com/johnendean/herdrkeys/internal/reducer"
 	"github.com/johnendean/herdrkeys/internal/remote"
 	"github.com/johnendean/herdrkeys/internal/settling"
@@ -92,9 +93,10 @@ type HostTypist interface {
 	Who() string
 }
 
-// StripBoard is a board with somewhere to show usage, like the CN001.
+// StripBoard is a board with somewhere to show usage, like the CN001: whose
+// usage it is, and what it says.
 type StripBoard interface {
-	ShowUsage(u *usage.Usage, stale bool) error
+	ShowUsage(plan string, u *usage.Usage, stale bool) error
 }
 
 // Provisioner gets firmware onto a Keybow. See package keybow.
@@ -152,8 +154,14 @@ type Daemon struct {
 	Boards      []*Board
 	HostTypist  HostTypist
 	Provisioner Provisioner // nil: no Keybow to provision
-	Usage       *usage.Poller
-	Log         *slog.Logger
+	// Each plan's usage, for any board with a strip to show it on (ADRs 0019,
+	// 0020), in the order the plan key steps through them. Only the shown
+	// plan is asked about; the others keep their last reading for when they
+	// are shown again. The first is shown on every start: nothing is
+	// remembered between runs.
+	Usage     []*usage.Poller
+	ShownPlan int
+	Log       *slog.Logger
 	// Raise brings the terminal hosting Herdr to the front. Best effort.
 	Raise func()
 	// GoToGit is the git key's whole journey for a directory, run off the
@@ -197,7 +205,7 @@ func New(cfg config.Config, herdr Herdr, host HostTypist, log *slog.Logger) *Dae
 		Settler:          settling.NewSettler(cfg.SettleSeconds),
 		Order:            settling.NewOrderSettler(cfg.SettleSeconds),
 		Mic:              microphone.New(cfg.DictationChord),
-		Usage:            usage.NewPoller(log),
+		Usage:            pollers(cfg.Plans, log),
 		herdrBackoff:     NewBackoff(cfg.ReconnectMinSeconds, cfg.ReconnectMaxSeconds),
 		provisionBackoff: NewBackoff(5, 60),
 		Raise:            func() {},
@@ -595,10 +603,29 @@ func (d *Daemon) askToType() {
 	d.HostTypist.Ask()
 }
 
+// pollers is one usage poller for each plan, in order.
+func pollers(names []string, log *slog.Logger) []*usage.Poller {
+	var out []*usage.Poller
+	for _, name := range names {
+		out = append(out, usage.NewPoller(name, plans.Known[name].Ask, log))
+	}
+	return out
+}
+
 // HandleKey handles one key edge from one board. ErrRestart is the only error.
 func (d *Daemon) HandleKey(b *Board, key board.Key, now float64) error {
 	dev := b.Device
 	if dev == nil {
+		return nil
+	}
+	if key.Slot == model.PlanKey {
+		if key.Down {
+			d.nextPlan()
+			// Heard you, even with one plan to show, or none.
+			if err := dev.Flash(model.PlanKey); err != nil {
+				d.DropBoard(b, now, err.Error())
+			}
+		}
 		return nil
 	}
 	if (key.Slot == model.MicSlot || key.Slot == model.ReturnSlot) && key.Down {
@@ -713,13 +740,32 @@ func (d *Daemon) Render(now float64) model.Frame {
 	})
 }
 
-func (d *Daemon) showsUsage(dev board.Device) (StripBoard, bool) {
-	strip, ok := dev.(StripBoard)
-	return strip, ok && d.Config.Usage
+// nextPlan shows the next plan on the strip. Its poller asks at once if its
+// reading is due.
+func (d *Daemon) nextPlan() {
+	if len(d.Usage) < 2 {
+		return
+	}
+	d.ShownPlan = (d.ShownPlan + 1) % len(d.Usage)
+	d.Log.Info("strip shows " + d.Usage[d.ShownPlan].Name + " usage")
 }
 
-// PollUsage keeps usage fresh, but only while a board has somewhere to show
-// it.
+// shown is the plan on the strip, or nil with none configured.
+func (d *Daemon) shown() *usage.Poller {
+	if d.ShownPlan < len(d.Usage) {
+		return d.Usage[d.ShownPlan]
+	}
+	return nil
+}
+
+func (d *Daemon) showsUsage(dev board.Device) (StripBoard, bool) {
+	strip, ok := dev.(StripBoard)
+	return strip, ok && d.shown() != nil
+}
+
+// PollUsage keeps the shown plan's usage fresh, but only while a board has
+// somewhere to show it. Every poller is ticked, so an answer that was on its
+// way when its plan stopped being shown is still collected.
 func (d *Daemon) PollUsage(now float64) {
 	wanted := false
 	for _, b := range d.connected() {
@@ -727,7 +773,9 @@ func (d *Daemon) PollUsage(now float64) {
 			wanted = true
 		}
 	}
-	d.Usage.Tick(now, wanted)
+	for i, p := range d.Usage {
+		p.Tick(now, wanted && i == d.ShownPlan)
+	}
 }
 
 // Push shows the frame on every board that needs it.
@@ -742,7 +790,8 @@ func (d *Daemon) Push(frame model.Frame, now float64) {
 
 func (d *Daemon) pushOne(b *Board, frame model.Frame, now float64, due bool) error {
 	if strip, ok := d.showsUsage(b.Device); ok {
-		if err := strip.ShowUsage(d.Usage.Reading, d.Usage.Stale(now)); err != nil {
+		shown := d.shown()
+		if err := strip.ShowUsage(shown.Name, shown.Reading, shown.Stale(now)); err != nil {
 			return err
 		}
 	}

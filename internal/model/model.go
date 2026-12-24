@@ -20,6 +20,11 @@ const (
 	GridSize = 12
 )
 
+// PlanKey is the CN001's plan key (ADR 0020). Not a slot: it is in no frame.
+// A board reports a press on it as this rather than as a slot number, so that
+// nothing can mistake it for one.
+const PlanKey = -2
+
 // FeatureSlots are the slots that never hold an agent.
 var FeatureSlots = [...]int{MicSlot, ReturnSlot, GitSlot, FnSlot}
 

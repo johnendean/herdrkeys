@@ -1,14 +1,17 @@
-// Package usage is how much of the Claude plan's rate limits has gone, for
-// the CN001's strip.
+// Package usage is how much of a plan's limits has gone, for the CN001's
+// strip.
 //
-// Asked of Anthropic, not Herdr: the same endpoint Claude Code's own `/usage`
+// The model is shared by every plan (ADR 0020): a plan's usage is up to two
+// gauges and whether spending one stops you. Claude's source lives here,
+// asked of Anthropic, not Herdr: the same endpoint Claude Code's own `/usage`
 // calls, with Claude Code's own OAuth token, read and never written back (ADR
-// 0019). The endpoint is undocumented, so anything it says that does not parse
-// is "usage unknown", never a failure of the daemon.
+// 0019). Copilot's is in package copilot. Every endpoint is undocumented, so
+// anything one says that does not parse is "usage unknown", never a failure
+// of the daemon.
 //
 // Parsing is pure; ReadToken and Fetch are the only parts that reach out, and
-// Poller is what the daemon holds: it asks off the loop, at most once a
-// minute, and only while it is told something wants the answer.
+// Poller is what the daemon holds, one per plan: it asks off the loop, at most
+// once a minute, and only while it is told something wants the answer.
 package usage
 
 import (
@@ -50,50 +53,81 @@ func (l Limit) At(wall time.Time) Limit {
 	return l
 }
 
-// Usage is the two limits the strip shows. Either may be absent.
-type Usage struct {
-	Session *Limit // the 5-hour limit
-	Weekly  *Limit
+// Gauge is one display's worth of a plan: what the strip calls a limit, and
+// the limit -- nil with no window running.
+type Gauge struct {
+	Label string // "5H", "WEEK", "MONTH": only characters the strip's font has
+	Limit *Limit
 }
+
+// Usage is one plan's usage: up to two gauges, top first.
+type Usage struct {
+	Gauges []Gauge
+	// Overage is whether spending a limit means paying for what follows
+	// rather than stopping. Where it does, 100% does not stop you (ADR 0020).
+	Overage bool
+}
+
+// Stops reports whether a spent limit stops you until it resets.
+func (u Usage) Stops() bool { return !u.Overage }
 
 // At is the usage as it stands at wall.
 func (u Usage) At(wall time.Time) Usage {
-	var out Usage
-	if u.Session != nil {
-		s := u.Session.At(wall)
-		out.Session = &s
-	}
-	if u.Weekly != nil {
-		w := u.Weekly.At(wall)
-		out.Weekly = &w
+	out := Usage{Gauges: make([]Gauge, len(u.Gauges)), Overage: u.Overage}
+	for i, g := range u.Gauges {
+		out.Gauges[i] = Gauge{Label: g.Label}
+		if g.Limit != nil {
+			l := g.Limit.At(wall)
+			out.Gauges[i].Limit = &l
+		}
 	}
 	return out
 }
 
-// FreeAt is when work can next start, if a limit is spent; else when the
-// session resets. Zero when nothing is counting down: no session in progress
-// and nothing spent.
-func (u Usage) FreeAt(wall time.Time) time.Time {
-	now := u.At(wall)
-	var latest time.Time
-	for _, l := range []*Limit{now.Session, now.Weekly} {
-		if l != nil && l.Spent() && !l.ResetsAt.IsZero() && l.ResetsAt.After(latest) {
-			latest = l.ResetsAt
+func (u Usage) limits(wall time.Time) []Limit {
+	var out []Limit
+	for _, g := range u.At(wall).Gauges {
+		if g.Limit != nil {
+			out = append(out, *g.Limit)
 		}
 	}
-	if !latest.IsZero() {
-		return latest
+	return out
+}
+
+// FreeAt is when work can next start, if a limit has stopped it; else when
+// the top gauge resets. Zero when nothing is counting down: no window running
+// on the top gauge and nothing stopping you.
+func (u Usage) FreeAt(wall time.Time) time.Time {
+	if u.Stops() {
+		var latest time.Time
+		for _, l := range u.limits(wall) {
+			if l.Spent() && !l.ResetsAt.IsZero() && l.ResetsAt.After(latest) {
+				latest = l.ResetsAt
+			}
+		}
+		if !latest.IsZero() {
+			return latest
+		}
 	}
-	if now.Session != nil {
-		return now.Session.ResetsAt
+	now := u.At(wall)
+	if len(now.Gauges) > 0 && now.Gauges[0].Limit != nil {
+		return now.Gauges[0].Limit.ResetsAt
 	}
 	return time.Time{}
 }
 
-// Limited reports whether any limit is spent at wall.
+// Limited reports whether you are stopped at wall: a limit spent, on a plan
+// where that stops you.
 func (u Usage) Limited(wall time.Time) bool {
-	now := u.At(wall)
-	return (now.Session != nil && now.Session.Spent()) || (now.Weekly != nil && now.Weekly.Spent())
+	if !u.Stops() {
+		return false
+	}
+	for _, l := range u.limits(wall) {
+		if l.Spent() {
+			return true
+		}
+	}
+	return false
 }
 
 // Error is usage being unknown this time. Asking again later may work.
@@ -177,7 +211,7 @@ func Parse(payload []byte) (Usage, error) {
 	if err != nil {
 		return Usage{}, err
 	}
-	return Usage{Session: session, Weekly: weekly}, nil
+	return Usage{Gauges: []Gauge{{"5H", session}, {"WEEK", weekly}}}, nil
 }
 
 // TokenFrom is the access token in Claude Code's stored credential, if it is
@@ -206,36 +240,51 @@ func TokenFrom(credential []byte, wall time.Time, where string) (string, error) 
 // stand in for Anthropic.
 var Client = &http.Client{Timeout: requestTimeout}
 
-// Fetch asks Anthropic, and returns the response body.
-func Fetch(token string) ([]byte, error) {
-	request, err := http.NewRequest(http.MethodGet, URL, nil)
+// Get fetches url with headers, and returns the response body, with every
+// failure an Error. where names the service for one that cannot be reached;
+// refused is what to say when the token is not accepted, which is the owning
+// program's to fix.
+func Get(url string, headers map[string]string, where, refused string) ([]byte, error) {
+	request, err := http.NewRequest(http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
 	}
-	request.Header.Set("Authorization", "Bearer "+token)
-	request.Header.Set("anthropic-beta", "oauth-2025-04-20")
+	for k, v := range headers {
+		request.Header.Set(k, v)
+	}
 	request.Header.Set("User-Agent", "herdrkeys")
 	response, err := Client.Do(request)
 	if err != nil {
-		return nil, unknown("cannot reach Anthropic: %v", err)
+		return nil, unknown("cannot reach %s: %v", where, err)
 	}
 	defer response.Body.Close()
 	switch {
 	case response.StatusCode == http.StatusTooManyRequests:
 		return nil, ErrRateLimited
 	case response.StatusCode == 401 || response.StatusCode == 403:
-		return nil, unknown("token not accepted (HTTP %d); Claude Code refreshes it when it next runs", response.StatusCode)
+		return nil, unknown("token not accepted (HTTP %d); %s", response.StatusCode, refused)
 	case response.StatusCode != http.StatusOK:
 		return nil, unknown("HTTP %d", response.StatusCode)
 	}
 	body, err := io.ReadAll(io.LimitReader(response.Body, 1<<20))
 	if err != nil {
-		return nil, unknown("cannot reach Anthropic: %v", err)
+		return nil, unknown("cannot reach %s: %v", where, err)
 	}
 	return bytes.TrimSpace(body), nil
 }
 
-// Current is usage as Anthropic has it now. Blocks.
+// Unknown is usage unknown for a reason, for other plans' sources.
+func Unknown(format string, args ...any) error { return unknown(format, args...) }
+
+// Fetch asks Anthropic, and returns the response body.
+func Fetch(token string) ([]byte, error) {
+	return Get(URL, map[string]string{
+		"Authorization":  "Bearer " + token,
+		"anthropic-beta": "oauth-2025-04-20",
+	}, "Anthropic", "Claude Code refreshes it when it next runs")
+}
+
+// Current is Claude's usage as Anthropic has it now. Blocks.
 func Current() (Usage, error) {
 	token, err := ReadToken(time.Now())
 	if err != nil {
@@ -253,14 +302,15 @@ type answer struct {
 	err   error
 }
 
-// Poller is the last usage known, kept fresh while something wants it.
+// Poller is one plan's last usage known, kept fresh while something wants it.
 //
 // Asks at most once every PollSeconds, one request at a time, off the
 // caller's goroutine; Tick collects the answer. Nothing is asked while
 // nothing wants it, and nothing at all once the credential has been refused.
 type Poller struct {
-	Ask func() (Usage, error)
-	Log *slog.Logger
+	Name string // the plan's, for the log
+	Ask  func() (Usage, error)
+	Log  *slog.Logger
 
 	Reading   *Usage
 	ReadAt    float64
@@ -273,9 +323,9 @@ type Poller struct {
 	askedAt  float64 // when the request out now, or the last one, started
 }
 
-// NewPoller asks Anthropic with Claude Code's credential.
-func NewPoller(log *slog.Logger) *Poller {
-	return &Poller{Ask: Current, Log: log, interval: PollSeconds}
+// NewPoller is a poller for the plan called name, asking with ask.
+func NewPoller(name string, ask func() (Usage, error), log *slog.Logger) *Poller {
+	return &Poller{Name: name, Ask: ask, Log: log, interval: PollSeconds}
 }
 
 // Stale reports whether the reading is too old to trust.
@@ -331,7 +381,7 @@ func (p *Poller) collect(now float64, block bool) {
 		p.interval = PollSeconds
 		p.nextAsk = p.askedAt + PollSeconds
 		if p.LastError != "" {
-			p.log().Info("usage: known again")
+			p.log().Info(p.Name + " usage: known again")
 		}
 		p.LastError = ""
 		return
@@ -340,7 +390,7 @@ func (p *Poller) collect(now float64, block bool) {
 	var refused *CredentialRefused
 	if errors.As(got.err, &refused) {
 		p.Refused = reason
-		p.log().Warn("usage: " + reason + " -- the strip stays as it is until the daemon restarts")
+		p.log().Warn(p.Name + " usage: " + reason + " -- not asked again until the daemon restarts")
 		return
 	}
 	if errors.Is(got.err, ErrRateLimited) {
@@ -349,7 +399,7 @@ func (p *Poller) collect(now float64, block bool) {
 	}
 	if reason != p.LastError {
 		p.LastError = reason
-		p.log().Warn("usage unknown: " + reason)
+		p.log().Warn(p.Name + " usage unknown: " + reason)
 	}
 }
 

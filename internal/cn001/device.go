@@ -34,6 +34,7 @@ type Device struct {
 	drawn      map[int]any // Look or Panel
 	jpegs      map[Look][]byte
 	panels     map[Panel][]byte
+	plan       string // the plan the strip shows; "" with none
 	usage      *usage.Usage
 	stale      bool
 
@@ -88,14 +89,17 @@ func (d *Device) write(report []byte) error {
 	return nil
 }
 
-// pump turns key reports into key edges: both edges, as on the Keybow. A key
-// that holds no slot -- the one between return and git -- does nothing.
+// pump turns key reports into key edges: both edges, as on the Keybow. The
+// plan key holds no slot, so it is reported as model.PlanKey; the strip
+// reports nothing at all.
 func (d *Device) pump() {
 	defer close(d.keys)
 	for report := range d.hid.Reports() {
 		if key, down, ok := ParseInput(report); ok {
 			if slot, ok := KeyToSlot[key]; ok {
 				d.keys <- board.Key{Slot: slot, Down: down}
+			} else if key == PlanHardwareKey {
+				d.keys <- board.Key{Slot: model.PlanKey, Down: down}
 			}
 		}
 	}
@@ -135,12 +139,12 @@ func (d *Device) panelJPEG(p Panel) ([]byte, error) {
 	return j, nil
 }
 
-// ShowUsage is what the strip should say from now on; drawn on the next
-// redraw (ADR 0019).
-func (d *Device) ShowUsage(u *usage.Usage, stale bool) error {
+// ShowUsage is whose usage the strip shows, and what it says; drawn on the
+// next redraw (ADRs 0019, 0020).
+func (d *Device) ShowUsage(plan string, u *usage.Usage, stale bool) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	d.usage, d.stale = u, stale
+	d.plan, d.usage, d.stale = plan, u, stale
 	return nil
 }
 
@@ -156,6 +160,7 @@ func (d *Device) wanted(now float64) map[int]any {
 			wanted[key] = *panel
 		}
 	}
+	wanted[PlanHardwareKey] = PlanLook(d.plan, now < d.flashUntil && d.flashSlot == model.PlanKey)
 	if d.frame == nil {
 		return wanted
 	}

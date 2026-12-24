@@ -46,10 +46,10 @@ const (
 func HardwareKey(row, column int) int { return (columns-1-column)*rows + row + 1 }
 
 // SlotToKey: agents read like the agents pane beside it, the first ten left to
-// right across the top two rows. The feature row is the bottom row in the
-// Keybow's order: the microphone and return keys at its left, the git and
-// function keys at its right, and the one between them holds nothing (ADR
-// 0017).
+// right across the top two rows. The feature row is the bottom row: the
+// microphone and return keys at its left (ADR 0017), then the function key,
+// the git key, and in the corner beside the strip the plan key, which labels
+// it and holds no slot (ADR 0020).
 var SlotToKey = func() map[int]int {
 	m := map[int]int{}
 	for slot := 0; slot < 10; slot++ {
@@ -57,10 +57,13 @@ var SlotToKey = func() map[int]int {
 	}
 	m[model.MicSlot] = HardwareKey(2, 0)
 	m[model.ReturnSlot] = HardwareKey(2, 1)
+	m[model.FnSlot] = HardwareKey(2, 2)
 	m[model.GitSlot] = HardwareKey(2, 3)
-	m[model.FnSlot] = HardwareKey(2, 4)
 	return m
 }()
+
+// PlanHardwareKey is the plan key: the bottom-right corner, beside the strip.
+var PlanHardwareKey = HardwareKey(2, 4)
 
 // KeyToSlot is SlotToKey the other way round.
 var KeyToSlot = func() map[int]int {

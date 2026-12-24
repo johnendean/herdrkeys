@@ -807,43 +807,160 @@ func TestProvisioningCanBeSwitchedOffAndNoKeybowIsNothing(t *testing.T) {
 	}
 }
 
-// -- usage -------------------------------------------------------------------------
+// -- usage and plans (ADRs 0019, 0020) ----------------------------------------------
+
+type shown struct {
+	plan  string
+	stale bool
+}
 
 type stripBoard struct {
 	*board.Fake
-	shown []bool // stale, for each reading shown
+	shown []shown // whose, and whether stale, for each reading shown
 }
 
-func (s *stripBoard) ShowUsage(u *usage.Usage, stale bool) error {
+func (s *stripBoard) ShowUsage(plan string, u *usage.Usage, stale bool) error {
 	if u != nil {
-		s.shown = append(s.shown, stale)
+		s.shown = append(s.shown, shown{plan, stale})
 	}
 	return nil
+}
+
+// plansRig is a rig whose plans answer from counters, with a CN001-like board
+// attached.
+type plansRig struct {
+	*rig
+	strip *stripBoard
+	asked map[string]int
+}
+
+func newPlansRig(t *testing.T, names ...string) *plansRig {
+	r := &plansRig{rig: newRig(t), strip: &stripBoard{Fake: board.NewFake()}, asked: map[string]int{}}
+	r.d.Usage = nil
+	for _, name := range names {
+		r.d.Usage = append(r.d.Usage, usage.NewPoller(name, func() (usage.Usage, error) {
+			r.asked[name]++
+			return usage.Usage{Gauges: []usage.Gauge{{Label: "5H"}}}, nil
+		}, quiet()))
+	}
+	r.d.ShownPlan = 0
+	b := r.d.AddBoard("cn001", func(float64) (board.Device, error) { return r.strip, nil })
+	b.Device = r.strip
+	return r
+}
+
+// pressPlan presses and lets go of the plan key on the strip board.
+func (r *plansRig) pressPlan(now float64) {
+	b := r.d.Boards[len(r.d.Boards)-1]
+	r.d.HandleKey(b, board.Key{Slot: model.PlanKey, Down: true}, now)
+	r.d.HandleKey(b, board.Key{Slot: model.PlanKey, Down: false}, now+0.1)
+}
+
+// poll asks what is due at now and waits for every answer.
+func (r *plansRig) poll(now float64) {
+	r.d.PollUsage(now)
+	for _, p := range r.d.Usage {
+		p.Wait(now)
+	}
 }
 
 func TestUsageIsAskedForOnlyWithABoardToShowItOn(t *testing.T) {
 	r := newRig(t)
 	asked := 0
-	r.d.Usage = &usage.Poller{Ask: func() (usage.Usage, error) { asked++; return usage.Usage{}, nil }}
+	r.d.Usage = []*usage.Poller{usage.NewPoller("claude", func() (usage.Usage, error) { asked++; return usage.Usage{}, nil }, quiet())}
 	r.d.PollUsage(0)
 	if asked != 0 {
 		t.Fatal("asked with nowhere to show it")
 	}
+	r.d.Usage = nil // plans = []
 	strip := &stripBoard{Fake: board.NewFake()}
 	b := r.d.AddBoard("cn001", func(float64) (board.Device, error) { return strip, nil })
 	b.Device = strip
-	r.d.PollUsage(0)
-	r.d.Usage.Wait(0)
+	r.d.PollUsage(1000)
+	r.d.Push(r.d.Render(1000), 1000)
+	if asked != 0 || len(strip.shown) != 0 {
+		t.Fatal("usage can be turned off")
+	}
+}
+
+func TestBothPlansArePolledByDefaultClaudeFirst(t *testing.T) {
+	r := newRig(t)
+	if len(r.d.Usage) != 2 || r.d.Usage[0].Name != "claude" || r.d.Usage[1].Name != "copilot" {
+		t.Fatalf("%v", r.d.Usage)
+	}
+}
+
+func TestABoardWithAStripIsShownTheFirstPlansUsageAndHowOldItIs(t *testing.T) {
+	r := newPlansRig(t, "claude", "copilot")
+	r.poll(0)
 	r.d.Push(r.d.Render(0), 0)
 	r.d.Push(r.d.Render(400), 400)
-	if asked != 1 || !slices.Equal(strip.shown, []bool{false, true}) {
-		t.Fatalf("asked %d, shown %v: five minutes without a reading is stale", asked, strip.shown)
+	want := []shown{{"claude", false}, {"claude", true}}
+	if !slices.Equal(r.strip.shown, want) || r.asked["claude"] != 1 || r.asked["copilot"] != 0 {
+		t.Fatalf("shown %v, asked %v: only the shown plan is asked, and five minutes is stale", r.strip.shown, r.asked)
 	}
-	r.d.Config.Usage = false
-	r.d.Usage = &usage.Poller{Ask: func() (usage.Usage, error) { asked++; return usage.Usage{}, nil }}
-	r.d.PollUsage(1000)
-	if asked != 1 {
-		t.Fatal("usage can be turned off")
+}
+
+func TestThePlanKeyShowsTheNextPlanAndAsksAboutItStraightAway(t *testing.T) {
+	r := newPlansRig(t, "claude", "copilot")
+	r.poll(0)
+	r.pressPlan(10)
+	r.poll(10)
+	r.d.Push(r.d.Render(10), 10)
+	if r.asked["copilot"] != 1 || r.strip.shown[len(r.strip.shown)-1].plan != "copilot" {
+		t.Fatalf("asked %v, shown %v", r.asked, r.strip.shown)
+	}
+	if !slices.Equal(r.strip.Flashes, []int{model.PlanKey}) {
+		t.Fatalf("flashes %v: the key says it heard you", r.strip.Flashes)
+	}
+}
+
+func TestSwitchingBackShowsTheLastReadingAndAsksOnlyWhenItIsDue(t *testing.T) {
+	r := newPlansRig(t, "claude", "copilot")
+	r.poll(0)
+	r.pressPlan(10)
+	r.poll(10)
+	r.pressPlan(20)
+	r.poll(20)
+	if r.asked["claude"] != 1 {
+		t.Fatalf("asked %v: claude's reading was not yet due", r.asked)
+	}
+	r.poll(61)
+	if r.asked["claude"] != 2 || r.asked["copilot"] != 1 {
+		t.Fatalf("asked %v: only the shown plan, once it is due", r.asked)
+	}
+}
+
+func TestWithOnePlanThePlanKeyOnlySaysItHeardYou(t *testing.T) {
+	for _, names := range [][]string{{"claude"}, nil} {
+		r := newPlansRig(t, names...)
+		r.pressPlan(0)
+		if r.d.ShownPlan != 0 || !slices.Equal(r.strip.Flashes, []int{model.PlanKey}) {
+			t.Fatalf("plans %v: shown %d, flashes %v", names, r.d.ShownPlan, r.strip.Flashes)
+		}
+	}
+}
+
+func TestThePlanKeyIsNotAnAgentKey(t *testing.T) {
+	r := newPlansRig(t, "claude", "copilot")
+	r.load("", pane("w1:p1", "done", false))
+	r.pressPlan(2)
+	if len(r.herdr.focused) != 0 || r.raised != 0 {
+		t.Fatal("the plan key focused something")
+	}
+}
+
+func TestAnAnswerOnItsWayWhenItsPlanIsPutAwayIsStillCollected(t *testing.T) {
+	r := newPlansRig(t, "claude", "copilot")
+	release := make(chan struct{})
+	r.d.Usage[0].Ask = func() (usage.Usage, error) { <-release; return usage.Usage{}, nil }
+	r.d.PollUsage(0) // claude's request goes out
+	r.pressPlan(1)
+	close(release)
+	r.d.Usage[0].Wait(2)
+	r.d.PollUsage(2)
+	if r.d.Usage[0].Reading == nil {
+		t.Fatal("the answer was dropped")
 	}
 }
 

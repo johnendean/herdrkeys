@@ -11,6 +11,7 @@ import (
 
 	"github.com/johnendean/herdrkeys/internal/board"
 	"github.com/johnendean/herdrkeys/internal/model"
+	"github.com/johnendean/herdrkeys/internal/plans"
 	"github.com/johnendean/herdrkeys/internal/usage"
 )
 
@@ -33,11 +34,11 @@ func TestAgentsReadLeftToRightAcrossTheTopTwoRows(t *testing.T) {
 		t.Fatal("the eleventh and twelfth agents are on the Keybow only")
 	}
 	if SlotToKey[model.MicSlot] != 15 || SlotToKey[model.ReturnSlot] != 12 ||
-		SlotToKey[model.GitSlot] != 6 || SlotToKey[model.FnSlot] != 3 {
-		t.Fatal("the feature row is the bottom row in the Keybow's order")
+		SlotToKey[model.FnSlot] != 9 || SlotToKey[model.GitSlot] != 6 {
+		t.Fatal("the feature row is mic, return, function, git, then the plan key")
 	}
-	if _, ok := KeyToSlot[9]; ok {
-		t.Fatal("the key between return and git holds nothing")
+	if _, ok := KeyToSlot[PlanHardwareKey]; ok || PlanHardwareKey != 3 {
+		t.Fatal("the plan key is in the corner beside the strip and holds no slot")
 	}
 }
 
@@ -290,7 +291,7 @@ func TestTheStripIsDarkUntilUsageHasBeenKnown(t *testing.T) {
 }
 
 func TestTopIsTheSessionMiddleTheWeekBottomTheWait(t *testing.T) {
-	panels := StripPanels(&usage.Usage{Session: limit(7, 42*time.Minute), Weekly: limit(9.6, 0)}, wall, false)
+	panels := StripPanels(claude(limit(7, 42*time.Minute), limit(9.6, 0)), wall, false)
 	top, middle, bottom := panels[16], panels[17], panels[18]
 	if top.Label != "5H" || top.Text != "7%" || middle.Label != "WEEK" || middle.Text != "9%" {
 		t.Fatalf("%+v %+v", top, middle)
@@ -302,32 +303,32 @@ func TestTopIsTheSessionMiddleTheWeekBottomTheWait(t *testing.T) {
 
 func TestAGaugeIsNeutralThenAmberThenRedOnlyOnceSpent(t *testing.T) {
 	colour := func(p float64) RGB {
-		return StripPanels(&usage.Usage{Session: limit(p, time.Hour)}, wall, false)[16].Colour
+		return StripPanels(claude(limit(p, time.Hour), nil), wall, false)[16].Colour
 	}
 	if colour(50) != gaugeColour || colour(85) != markColour['w'] || colour(99.6) != markColour['w'] || colour(100) != markColour['b'] {
 		t.Fatal("colours")
 	}
-	if StripPanels(&usage.Usage{Session: limit(99.6, time.Hour)}, wall, false)[16].Text != "99%" {
+	if StripPanels(claude(limit(99.6, time.Hour), nil), wall, false)[16].Text != "99%" {
 		t.Fatal("nearly spent never reads as spent")
 	}
 }
 
 func TestTheCountdownTurnsRedAndFollowsWhicheverLimitStoppedYou(t *testing.T) {
-	panels := StripPanels(&usage.Usage{Session: limit(40, time.Hour), Weekly: limit(100, 50*time.Hour)}, wall, false)
+	panels := StripPanels(claude(limit(40, time.Hour), limit(100, 50*time.Hour)), wall, false)
 	if panels[18].Text != "2D2H" || panels[18].Colour != markColour['b'] {
 		t.Fatalf("%+v", panels[18])
 	}
 }
 
 func TestASessionWhoseResetHasPassedIsShownReset(t *testing.T) {
-	panels := StripPanels(&usage.Usage{Session: limit(100, time.Minute)}, wall.Add(2*time.Minute), false)
+	panels := StripPanels(claude(limit(100, time.Minute), nil), wall.Add(2*time.Minute), false)
 	if panels[16].Text != "0%" || panels[18].Text != "-" {
 		t.Fatalf("%+v %+v", panels[16], panels[18])
 	}
 }
 
 func TestAStaleReadingIsKeptButDrawnGrey(t *testing.T) {
-	panels := StripPanels(&usage.Usage{Session: limit(100, time.Hour)}, wall, true)
+	panels := StripPanels(claude(limit(100, time.Hour), nil), wall, true)
 	if panels[16].Text != "100%" || panels[16].Colour != muted || panels[18].Colour != muted {
 		t.Fatal("stale")
 	}
@@ -347,7 +348,7 @@ func TestEverythingTheStripCanSayFitsInsideTheMargin(t *testing.T) {
 			t.Fatalf("%q overflows", text)
 		}
 	}
-	p := ShownPanel(*StripPanels(&usage.Usage{Session: limit(100, 47*time.Hour), Weekly: limit(100, 0)}, wall, false)[18])
+	p := ShownPanel(*StripPanels(claude(limit(100, 47*time.Hour), limit(100, 0)), wall, false)[18])
 	for y := range p {
 		for x := range p[y] {
 			if (x < stripMargin || y < stripMargin || x >= KeyPixels-stripMargin || y >= KeyPixels-stripMargin) && p[y][x] != off {
@@ -358,11 +359,11 @@ func TestEverythingTheStripCanSayFitsInsideTheMargin(t *testing.T) {
 }
 
 func TestAGaugeFillsUpwardsAndItsNumberIsDarkOnTheFill(t *testing.T) {
-	p := ShownPanel(*StripPanels(&usage.Usage{Session: limit(50, time.Hour)}, wall, false)[16])
+	p := ShownPanel(*StripPanels(claude(limit(50, time.Hour), nil), wall, false)[16])
 	if p[gaugeBottom-1][gaugeLeft] != gaugeColour || p[gaugeTop][gaugeLeft] != track {
 		t.Fatal("it fills from the bottom")
 	}
-	full := ShownPanel(*StripPanels(&usage.Usage{Session: limit(100, time.Hour)}, wall, false)[16])
+	full := ShownPanel(*StripPanels(claude(limit(100, time.Hour), nil), wall, false)[16])
 	dark := 0
 	for y := gaugeTop; y < gaugeBottom; y++ {
 		for x := gaugeLeft; x < gaugeRight; x++ {
@@ -487,14 +488,16 @@ func TestKeysReportBothEdgesAndNameSlots(t *testing.T) {
 	d, h, _ := newBoard(t)
 	ack := []byte("ACK\x00\x00OK\x00\x00")
 	h.reports <- append(append([]byte{}, ack...), 15, 1)
-	h.reports <- append(append([]byte{}, ack...), 9, 1) // between return and git: nothing
+	h.reports <- append(append([]byte{}, ack...), 16, 1) // the strip: nothing
+	h.reports <- append(append([]byte{}, ack...), 3, 1)  // the plan key: by name
 	h.reports <- append(append([]byte{}, ack...), 15, 0)
 	close(h.reports)
 	var got []board.Key
 	for k := range d.Keys() {
 		got = append(got, k)
 	}
-	if !slices.Equal(got, []board.Key{{Slot: model.MicSlot, Down: true}, {Slot: model.MicSlot, Down: false}}) {
+	want := []board.Key{{Slot: model.MicSlot, Down: true}, {Slot: model.PlanKey, Down: true}, {Slot: model.MicSlot, Down: false}}
+	if !slices.Equal(got, want) {
 		t.Fatalf("%v", got)
 	}
 	if d.Err() == nil {
@@ -524,7 +527,7 @@ func TestTheBoardDrawsTheStripItIsToldAndOnlyRedrawsOnChange(t *testing.T) {
 	d, h, _ := newBoard(t)
 	d.SendFrame(frameOf("i-----------menf"))
 	h.reset()
-	d.ShowUsage(&usage.Usage{Session: limit(7, time.Hour)}, false)
+	d.ShowUsage("claude", claude(limit(7, time.Hour), nil), false)
 	d.Animate(0)
 	bats := 0
 	for _, c := range h.commands() {
@@ -532,12 +535,78 @@ func TestTheBoardDrawsTheStripItIsToldAndOnlyRedrawsOnChange(t *testing.T) {
 			bats++
 		}
 	}
-	if bats != 3 {
-		t.Fatalf("%d strip images", bats)
+	if bats != 4 {
+		t.Fatalf("%d images: three strip displays and the plan key", bats)
 	}
 	h.reset()
 	d.Animate(0)
 	if len(h.commands()) != 0 {
 		t.Fatal("redrawn without a change")
+	}
+}
+
+// claude is a Claude reading: the 5-hour session and the weekly limit.
+func claude(session, weekly *usage.Limit) *usage.Usage {
+	return &usage.Usage{Gauges: []usage.Gauge{{Label: "5H", Limit: session}, {Label: "WEEK", Limit: weekly}}}
+}
+
+// -- plans (ADR 0020) -------------------------------------------------------------
+
+func TestAPlanWithOneGaugeLeavesTheMiddleDark(t *testing.T) {
+	month := &usage.Usage{Gauges: []usage.Gauge{{Label: "MONTH", Limit: limit(20, 72*time.Hour)}}}
+	panels := StripPanels(month, wall, false)
+	if panels[16] == nil || panels[16].Label != "MONTH" || panels[17] != nil || panels[18].Text != "3D0H" {
+		t.Fatalf("%+v %+v %+v", panels[16], panels[17], panels[18])
+	}
+}
+
+func TestASpentMonthWithOverageIsRedButItsCountdownIsNot(t *testing.T) {
+	month := &usage.Usage{Gauges: []usage.Gauge{{Label: "MONTH", Limit: limit(100, 72*time.Hour)}}, Overage: true}
+	panels := StripPanels(month, wall, false)
+	if panels[16].Colour != markColour['b'] || panels[18].Colour != gaugeColour {
+		t.Fatalf("gauge %v, countdown %v", panels[16].Colour, panels[18].Colour)
+	}
+}
+
+func TestEveryPlanHasALogoAndAColourOfItsOwn(t *testing.T) {
+	colours := map[RGB]string{}
+	for name, p := range plans.Known {
+		if !hasLogo(name) {
+			t.Fatalf("%s has no logo", name)
+		}
+		if other, taken := colours[RGB(p.Colour)]; taken {
+			t.Fatalf("%s and %s share a colour", name, other)
+		}
+		colours[RGB(p.Colour)] = name
+	}
+}
+
+func TestThePlanKeyIsDarkUntilToldWhoseUsageTheStripShows(t *testing.T) {
+	d, _, _ := newBoard(t)
+	d.SendFrame(frameOf("i-----------menf"))
+	if d.drawn[PlanHardwareKey] != Dark {
+		t.Fatalf("%+v", d.drawn[PlanHardwareKey])
+	}
+}
+
+func TestThePlanKeyWearsTheShownPlansLogoOnItsColour(t *testing.T) {
+	d, _, _ := newBoard(t)
+	d.ShowUsage("copilot", nil, false)
+	d.SendFrame(frameOf("i-----------menf"))
+	want := Look{Background: RGB(plans.Known["copilot"].Colour), Logo: "copilot"}
+	if d.drawn[PlanHardwareKey] != want {
+		t.Fatalf("%+v", d.drawn[PlanHardwareKey])
+	}
+}
+
+func TestAPressOnThePlanKeyFlashesItAndNothingElse(t *testing.T) {
+	for _, plan := range []string{"claude", ""} { // even with no plans
+		d, _, _ := newBoard(t)
+		d.ShowUsage(plan, nil, false)
+		d.SendFrame(frameOf("i-----------menf"))
+		d.Flash(model.PlanKey)
+		if d.drawn[PlanHardwareKey] != (Look{Background: flash}) || d.drawn[SlotToKey[model.FnSlot]] == (Look{Background: flash}) {
+			t.Fatalf("plan %q: %+v", plan, d.drawn[PlanHardwareKey])
+		}
 	}
 }

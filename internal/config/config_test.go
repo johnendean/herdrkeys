@@ -127,7 +127,7 @@ state_path = "ignored: the slot map is gone"
 	if c.SettleSeconds != 0.25 || c.StatusPollSeconds != 1 || c.ReconcileSeconds != 10 {
 		t.Fatalf("timings %+v", c)
 	}
-	if c.Provision || c.ActivateTerminal || c.Usage {
+	if c.Provision || c.ActivateTerminal || len(c.Plans) != 0 {
 		t.Fatalf("flags %+v", c)
 	}
 	if c.TerminalApp != "/Applications/Ghostty.app" || c.SerialPort != "COM7" {
@@ -154,7 +154,7 @@ func TestABadSettingFallsBackAndSaysSo(t *testing.T) {
 	e := env(t, "windows", "", map[string]string{"APPDATA": t.TempDir()})
 	write(t, filepath.Join(e.UserConfigDir(), FileName), "usage = \"no\"\ndictation_chord = \"a+b\"\n")
 	c := Load(e)
-	if !c.Usage || c.DictationChord.String() != "left_control+left_gui" {
+	if !slices.Equal(c.Plans, []string{"claude", "copilot"}) || c.DictationChord.String() != "left_control+left_gui" {
 		t.Fatalf("%+v: defaults kept", c)
 	}
 	if len(c.Problems) != 2 {
@@ -168,5 +168,50 @@ func TestAFileThatDoesNotParseIsAllDefaults(t *testing.T) {
 	c := Load(e)
 	if c.SettleSeconds != 0.3 || len(c.Problems) != 1 {
 		t.Fatalf("%+v", c)
+	}
+}
+
+func plansFrom(t *testing.T, body string) Config {
+	t.Helper()
+	e := env(t, "darwin", "", nil)
+	write(t, filepath.Join(e.UserConfigDir(), FileName), body)
+	return Load(e)
+}
+
+func TestBothPlansAreShownByDefaultClaudeFirst(t *testing.T) {
+	if c := plansFrom(t, ""); !slices.Equal(c.Plans, []string{"claude", "copilot"}) {
+		t.Fatalf("plans = %v", c.Plans)
+	}
+}
+
+func TestPlansAreConfiguredInOrderAndNoneTurnsTheStripOff(t *testing.T) {
+	if c := plansFrom(t, `plans = ["copilot", "claude"]`); !slices.Equal(c.Plans, []string{"copilot", "claude"}) {
+		t.Fatalf("plans = %v", c.Plans)
+	}
+	if c := plansFrom(t, `plans = []`); len(c.Plans) != 0 || len(c.Problems) != 0 {
+		t.Fatalf("plans = %v, problems = %v", c.Plans, c.Problems)
+	}
+}
+
+func TestTheOldSwitchStillTurnsTheStripOffUnlessPlansAreSet(t *testing.T) {
+	if c := plansFrom(t, "usage = false\n"); len(c.Plans) != 0 {
+		t.Fatalf("plans = %v", c.Plans)
+	}
+	if c := plansFrom(t, "usage = true\n"); len(c.Plans) != 2 {
+		t.Fatalf("plans = %v", c.Plans)
+	}
+	if c := plansFrom(t, "usage = false\nplans = [\"copilot\"]\n"); !slices.Equal(c.Plans, []string{"copilot"}) {
+		t.Fatalf("plans = %v: plans wins", c.Plans)
+	}
+}
+
+func TestAnUnknownRepeatedOrNonNamePlanIsLeftOutAndAWrongShapeIsTheDefault(t *testing.T) {
+	c := plansFrom(t, `plans = ["chatgpt", "copilot", "copilot", 3, ["claude"]]`)
+	if !slices.Equal(c.Plans, []string{"copilot"}) || len(c.Problems) != 3 {
+		t.Fatalf("plans = %v, problems = %v", c.Plans, c.Problems)
+	}
+	c = plansFrom(t, `plans = "claude"`)
+	if !slices.Equal(c.Plans, []string{"claude", "copilot"}) || len(c.Problems) != 1 {
+		t.Fatalf("plans = %v, problems = %v", c.Plans, c.Problems)
 	}
 }

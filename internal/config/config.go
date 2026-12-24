@@ -4,11 +4,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/pelletier/go-toml/v2"
 
 	"github.com/johnendean/herdrkeys/internal/chord"
+	"github.com/johnendean/herdrkeys/internal/plans"
 )
 
 // Config is everything herdrkeys can be told. Everything has a working
@@ -28,9 +30,10 @@ type Config struct {
 	// The CN001's panel, 0-100. Its LCD is far brighter than the Keybow's
 	// LEDs at the same meaning, and the room decides how bright is right.
 	CN001Brightness int
-	// The CN001's strip shows the Claude plan's usage, asked of Anthropic
-	// once a minute with Claude Code's own credential (ADR 0019).
-	Usage bool
+	// The plans the CN001's strip can show, in the order its plan key steps
+	// through them; the first is shown on start, and none turns the strip off
+	// (ADRs 0019, 0020).
+	Plans []string
 	// The keys held down while the microphone is open (ADR 0017).
 	DictationChord chord.Chord
 
@@ -52,7 +55,7 @@ func Defaults() Config {
 		ActivateTerminal:    true,
 		Provision:           true,
 		CN001Brightness:     80,
-		Usage:               true,
+		Plans:               plans.Names(),
 		DictationChord:      chord.Default(),
 	}
 }
@@ -114,7 +117,18 @@ func (c *Config) apply(data []byte, env Env) {
 	number("reconcile_seconds", &c.ReconcileSeconds, 1)
 	flag("provision", &c.Provision)
 	flag("activate_terminal", &c.ActivateTerminal)
-	flag("usage", &c.Usage)
+	if v, ok := raw["plans"]; ok {
+		c.Plans = c.plansFrom(v)
+	} else if v, ok := raw["usage"]; ok {
+		// Before there were plans, this turned the strip off. Someone who did
+		// must not get it back by upgrading.
+		switch on, isBool := v.(bool); {
+		case !isBool:
+			c.Problems = append(c.Problems, "usage should be true or false")
+		case !on:
+			c.Plans = nil
+		}
+	}
 	text("terminal_app", &c.TerminalApp)
 	text("serial_port", &c.SerialPort)
 	var socket, salvage string
@@ -142,6 +156,27 @@ func (c *Config) apply(data []byte, env Env) {
 	// `state_path` is accepted and ignored: it configured the slot map, which
 	// no longer exists (ADR 0009). An old config file must not stop the
 	// daemon starting.
+}
+
+// plansFrom is the configured plans this daemon knows, in order, each once.
+func (c *Config) plansFrom(v any) []string {
+	list, ok := v.([]any)
+	if !ok {
+		c.Problems = append(c.Problems, `plans should be a list, like ["claude", "copilot"]; using the default`)
+		return plans.Names()
+	}
+	out := []string{}
+	for _, item := range list {
+		name, ok := item.(string)
+		if _, known := plans.Known[name]; !ok || !known {
+			c.Problems = append(c.Problems, fmt.Sprintf("no plan called %v; known plans are %s", item, strings.Join(plans.Names(), ", ")))
+			continue
+		}
+		if !slices.Contains(out, name) {
+			out = append(out, name)
+		}
+	}
+	return out
 }
 
 func expandHome(path, home string) string {

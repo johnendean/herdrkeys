@@ -19,6 +19,7 @@ import (
 	"strconv"
 
 	"github.com/johnendean/herdrkeys/internal/model"
+	"github.com/johnendean/herdrkeys/internal/plans"
 )
 
 // RGB is a colour.
@@ -31,7 +32,7 @@ type Look struct {
 	Mark       byte // the state code whose mark it wears; 0 for none
 	Focused    bool
 	Muted      bool   // its mark greyed: a key this board cannot act on
-	Logo       string // the forge whose logo it wears: the git key only
+	Logo       string // the forge or plan whose logo it wears: the git and plan keys only
 }
 
 var (
@@ -132,6 +133,24 @@ func isMark(code byte) bool {
 
 // LookFor is what a key should be showing at now.
 //
+// PlanLook is the plan key: the shown plan's logo on its colour, flashed for
+// a press, and dark with no plan to label -- no plans, no strip (ADR 0020).
+func PlanLook(plan string, flashing bool) Look {
+	if flashing {
+		// A press is heard even with no plans to switch between.
+		return Look{Background: flash}
+	}
+	p, ok := plans.Known[plan]
+	if !ok {
+		return Dark
+	}
+	look := Look{Background: RGB(p.Colour)}
+	if hasLogo(plan) {
+		look.Logo = plan
+	}
+	return look
+}
+
 // canType is whether a press on this board can type. Without it the
 // microphone and return keys grey their symbols -- but still show the one
 // microphone, which another board may have opened.

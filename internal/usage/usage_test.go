@@ -29,21 +29,21 @@ func TestAResponseGivesTheSessionAndWeeklyLimits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if u.Session.Percent != 7 || u.Weekly.Percent != 9 {
+	if u.Gauges[0].Limit.Percent != 7 || u.Gauges[1].Limit.Percent != 9 {
 		t.Fatalf("%+v", u)
 	}
-	if want := time.Date(2026, 11, 5, 21, 50, 0, 409228000, time.UTC); !u.Session.ResetsAt.Equal(want) {
-		t.Fatalf("resets at %v", u.Session.ResetsAt)
+	if want := time.Date(2026, 11, 5, 21, 50, 0, 409228000, time.UTC); !u.Gauges[0].Limit.ResetsAt.Equal(want) {
+		t.Fatalf("resets at %v", u.Gauges[0].Limit.ResetsAt)
 	}
 }
 
 func TestNoSessionInProgressIsARealAnswerNotUnknown(t *testing.T) {
 	u, err := Parse([]byte(withLimit("five_hour", "null")))
-	if err != nil || u.Session != nil {
+	if err != nil || u.Gauges[0].Limit != nil {
 		t.Fatalf("%+v %v", u, err)
 	}
 	u, err = Parse([]byte(withLimit("five_hour", `{"utilization": 0, "resets_at": null}`)))
-	if err != nil || u.Session == nil || u.Session.Percent != 0 || !u.Session.ResetsAt.IsZero() {
+	if err != nil || u.Gauges[0].Limit == nil || u.Gauges[0].Limit.Percent != 0 || !u.Gauges[0].Limit.ResetsAt.IsZero() {
 		t.Fatalf("%+v %v", u, err)
 	}
 }
@@ -75,9 +75,9 @@ func limitAt(percent float64, resets time.Duration) *Limit {
 }
 
 func TestAWindowThatHasEndedHasResetWithoutWaitingToBeTold(t *testing.T) {
-	u := Usage{Session: limitAt(100, time.Hour), Weekly: limitAt(50, 48*time.Hour)}
+	u := claude(limitAt(100, time.Hour), limitAt(50, 48*time.Hour))
 	later := u.At(now.Add(2 * time.Hour))
-	if later.Session.Percent != 0 || !later.Session.ResetsAt.IsZero() || later.Weekly.Percent != 50 {
+	if later.Gauges[0].Limit.Percent != 0 || !later.Gauges[0].Limit.ResetsAt.IsZero() || later.Gauges[1].Limit.Percent != 50 {
 		t.Fatalf("%+v", later)
 	}
 	if u.Limited(now.Add(2 * time.Hour)) {
@@ -86,15 +86,15 @@ func TestAWindowThatHasEndedHasResetWithoutWaitingToBeTold(t *testing.T) {
 }
 
 func TestTheCountdown(t *testing.T) {
-	session := Usage{Session: limitAt(40, time.Hour), Weekly: limitAt(50, 48*time.Hour)}
+	session := claude(limitAt(40, time.Hour), limitAt(50, 48*time.Hour))
 	if !session.FreeAt(now).Equal(now.Add(time.Hour)) {
 		t.Fatal("to the session reset while nothing is spent")
 	}
-	weekly := Usage{Session: limitAt(40, time.Hour), Weekly: limitAt(100, 48*time.Hour)}
+	weekly := claude(limitAt(40, time.Hour), limitAt(100, 48*time.Hour))
 	if !weekly.FreeAt(now).Equal(now.Add(48*time.Hour)) || !weekly.Limited(now) {
 		t.Fatal("a spent weekly limit counts down to the weekly reset")
 	}
-	if !(Usage{Weekly: limitAt(10, 48*time.Hour)}).FreeAt(now).IsZero() {
+	if !claude(nil, limitAt(10, 48*time.Hour)).FreeAt(now).IsZero() {
 		t.Fatal("with no session and nothing spent, nothing counts down")
 	}
 }
@@ -166,7 +166,7 @@ func (r rewrite) RoundTrip(req *http.Request) (*http.Response, error) {
 
 // -- the poller --------------------------------------------------------------
 
-var reading = Usage{Session: &Limit{Percent: 7}, Weekly: &Limit{Percent: 9}}
+var reading = claude(&Limit{Percent: 7}, &Limit{Percent: 9})
 
 func poller(answers ...error) (*Poller, *int) {
 	asked := 0
@@ -258,5 +258,37 @@ func TestA429BacksOffAndRecoveryPollsAMinuteAfterTheRequestStarted(t *testing.T)
 	p.Wait(540)
 	if *asked != 4 {
 		t.Fatalf("asked %d: a minute after the last request started (#28, #31)", *asked)
+	}
+}
+
+// claude is a Claude reading: the 5-hour session and the weekly limit.
+func claude(session, weekly *Limit) Usage {
+	return Usage{Gauges: []Gauge{{"5H", session}, {"WEEK", weekly}}}
+}
+
+func TestAPlanThatLetsYouPayPastItsLimitIsSpentButNotStopped(t *testing.T) {
+	now := time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
+	month := &Limit{Percent: 100, ResetsAt: now.Add(72 * time.Hour)}
+	u := Usage{Gauges: []Gauge{{"MONTH", month}}, Overage: true}
+	if u.Limited(now) || !month.Spent() {
+		t.Fatal("spent, but paying, not stopped")
+	}
+	if !u.FreeAt(now).Equal(month.ResetsAt) {
+		t.Fatalf("free at %v: still counts down to the reset", u.FreeAt(now))
+	}
+	u.Overage = false
+	if !u.Limited(now) {
+		t.Fatal("without overage a spent month stops you")
+	}
+}
+
+func TestAPlanWithOneGaugeCountsDownToIt(t *testing.T) {
+	now := time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
+	month := &Limit{Percent: 20, ResetsAt: now.Add(72 * time.Hour)}
+	if got := (Usage{Gauges: []Gauge{{"MONTH", month}}}).FreeAt(now); !got.Equal(month.ResetsAt) {
+		t.Fatalf("%v", got)
+	}
+	if got := (Usage{}).FreeAt(now); !got.IsZero() {
+		t.Fatalf("%v: no gauges, nothing counting down", got)
 	}
 }
