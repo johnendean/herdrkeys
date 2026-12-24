@@ -1,0 +1,8 @@
+[package]
+name = "cn001-rust"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+hidapi = { version = "2.6.7", features = ["macos-shared-device"] }
+jpeg-encoder = "0.7.1"
