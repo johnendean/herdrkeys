@@ -142,16 +142,16 @@ jobs:
   build:
     name: build
     runs-on: avrea-ubuntu-latest-2-vcpu
-    needs: [test, release-targets, fetch, firmware]
+    needs: [test, release-targets, install, firmware]
     if: always()
     steps:
       - name: Check that everything passed
         run: |
           echo "test:             ${{ needs.test.result }}"
           echo "release-targets:  ${{ needs.release-targets.result }}"
-          echo "fetch:            ${{ needs.fetch.result }}"
+          echo "install:          ${{ needs.install.result }}"
           echo "firmware:         ${{ needs.firmware.result }}"
           [ "${{ needs.test.result }}" = "success" ] \
             && [ "${{ needs.release-targets.result }}" = "success" ] \
-            && [ "${{ needs.fetch.result }}" = "success" ] \
+            && [ "${{ needs.install.result }}" = "success" ] \
             && [ "${{ needs.firmware.result }}" = "success" ]
