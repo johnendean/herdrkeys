@@ -5,7 +5,9 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"path"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -242,13 +244,35 @@ func (r *Raiser) App() string {
 	if r.found != "" {
 		return r.found
 	}
-	rows := processes()
+	r.found = hostApp(processes())
+	return r.found
+}
+
+// isTUIClient is whether a command line is a `herdr` started in a terminal:
+// the program is named exactly herdr, and it is not the server. Herdr's
+// desktop app runs a client of its own, `herdr-core connect`, under
+// /Applications/Herdr.app; matching anything with "/herdr" in it took that
+// for a terminal, and every press raised Herdr.app.
+func isTUIClient(command string) bool {
+	args := strings.Fields(command)
+	if len(args) == 0 || path.Base(args[0]) != "herdr" {
+		return false
+	}
+	return len(args) < 2 || args[1] != "server"
+}
+
+// hostApp is the .app bundle that is an ancestor of a Herdr TUI client, or
+// "". Clients are tried lowest pid first, so the answer does not depend on
+// map order.
+func hostApp(rows map[int]process) string {
+	var clients []int
 	for pid, p := range rows {
-		program := strings.Fields(p.command)[0]
-		if !(strings.HasSuffix(strings.TrimSpace(p.command), "herdr") || strings.Contains(program, "/herdr")) ||
-			strings.Contains(p.command, " server") {
-			continue
+		if isTUIClient(p.command) {
+			clients = append(clients, pid)
 		}
+	}
+	slices.Sort(clients)
+	for _, pid := range clients {
 		seen := map[int]bool{}
 		for cursor, hops := pid, 0; hops < 12 && cursor > 1 && !seen[cursor]; hops++ {
 			seen[cursor] = true
@@ -257,8 +281,7 @@ func (r *Raiser) App() string {
 				break
 			}
 			if m := appPath.FindStringSubmatch(entry.command); m != nil {
-				r.found = m[1]
-				return r.found
+				return m[1]
 			}
 			cursor = entry.ppid
 		}
