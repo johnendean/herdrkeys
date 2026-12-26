@@ -2,36 +2,11 @@ package main
 
 import (
 	"bytes"
-	"os"
-	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/johnendean/herdrkeys/internal/chord"
 )
-
-func TestVersionMatchesTheManifest(t *testing.T) {
-	data, err := os.ReadFile("../../herdr-plugin.toml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	m := regexp.MustCompile(`(?m)^version\s*=\s*"([^"]+)"`).FindSubmatch(data)
-	if m == nil || string(m[1]) != Version {
-		t.Fatalf("manifest version %q, binary %q: the install fetches the release the manifest names", m, Version)
-	}
-}
-
-func TestEveryCommandTheManifestRunsExists(t *testing.T) {
-	data, err := os.ReadFile("../../herdr-plugin.toml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, m := range regexp.MustCompile(`"\./bin/herdrkeys", "([a-z-]+)"`).FindAllSubmatch(data, -1) {
-		if !strings.Contains(usageText, "  "+string(m[1])+" ") {
-			t.Errorf("the manifest runs %q, which herdrkeys does not have", m[1])
-		}
-	}
-}
 
 func TestTheVersionCommandSaysWhichBuildThisIs(t *testing.T) {
 	var out bytes.Buffer

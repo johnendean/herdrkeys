@@ -8,22 +8,10 @@ import (
 	"testing"
 )
 
-// env is an environment rooted in a temp dir, with Herdr answering pluginDir
-// when asked (or not at all, for "").
-func env(t *testing.T, goos, pluginDir string, vars map[string]string) Env {
+// env is an environment rooted in a temp dir.
+func env(t *testing.T, goos string, vars map[string]string) Env {
 	t.Helper()
-	home := t.TempDir()
-	e := Env{
-		GOOS: goos,
-		Home: home,
-		Getenv: func(k string) string {
-			return vars[k]
-		},
-	}
-	if pluginDir != "" {
-		e.HerdrConfigDir = func() string { return pluginDir }
-	}
-	return e
+	return Env{GOOS: goos, Home: t.TempDir(), Getenv: func(k string) string { return vars[k] }}
 }
 
 func write(t *testing.T, path, content string) {
@@ -36,61 +24,36 @@ func write(t *testing.T, path, content string) {
 	}
 }
 
-func TestThePluginsFileWinsWhenBothExist(t *testing.T) {
-	plugin := filepath.Join(t.TempDir(), "plugin")
-	e := env(t, "darwin", plugin, nil)
-	write(t, filepath.Join(plugin, FileName), "")
+func TestTheConfigIsInHerdrkeysOwnDir(t *testing.T) {
+	e := env(t, "darwin", nil)
+	if loc := e.Resolve(); loc.Path != filepath.Join(e.Home, ".config", "herdrkeys", FileName) || loc.Exists {
+		t.Fatalf("%+v", loc)
+	}
 	write(t, filepath.Join(e.UserConfigDir(), FileName), "")
-	loc := e.Resolve()
-	if loc.Path != filepath.Join(plugin, FileName) || !loc.Exists {
-		t.Fatalf("%+v", loc)
-	}
-	if !slices.Equal(loc.Shadowed, []string{filepath.Join(e.UserConfigDir(), FileName)}) {
-		t.Fatalf("shadowed = %v: doctor names the ignored one", loc.Shadowed)
-	}
-}
-
-func TestACheckoutWithNoPluginUsesTheUserDir(t *testing.T) {
-	e := env(t, "darwin", "", nil)
-	write(t, filepath.Join(e.UserConfigDir(), FileName), "")
-	if loc := e.Resolve(); loc.Path != filepath.Join(e.Home, ".config", "herdrkeys", FileName) || !loc.Exists {
+	if loc := e.Resolve(); !loc.Exists || loc.Stranded != "" {
 		t.Fatalf("%+v", loc)
 	}
 }
 
-func TestThePluginDirIsNotPreferredJustBecauseItCouldExist(t *testing.T) {
-	// `plugin config-dir` answers for uninstalled plugins too.
-	e := env(t, "darwin", filepath.Join(t.TempDir(), "never-made"), nil)
-	write(t, filepath.Join(e.UserConfigDir(), FileName), "")
-	if loc := e.Resolve(); loc.Path != filepath.Join(e.UserConfigDir(), FileName) {
-		t.Fatalf("%+v: your settings are never silently dropped", loc)
+func TestAFileTheTUIPluginReadIsNamedNotRead(t *testing.T) {
+	e := env(t, "darwin", nil)
+	old := filepath.Join(e.Home, ".config", "herdr", "plugins", "config", "herdrkeys", FileName)
+	write(t, old, "idle_level = 9\n")
+	c := Load(e)
+	if c.Location.Stranded != old || c.Location.Exists {
+		t.Fatalf("%+v", c.Location)
 	}
-}
-
-func TestAnEmptyPluginDirStillWinsOverNothing(t *testing.T) {
-	plugin := t.TempDir()
-	e := env(t, "darwin", plugin, nil)
-	if loc := e.Resolve(); loc.Path != filepath.Join(plugin, FileName) || loc.Exists {
-		t.Fatalf("%+v", loc)
+	if len(c.Problems) != 1 || !strings.Contains(c.Problems[0], "move it to "+c.Location.Path) {
+		t.Fatalf("%q: your settings are never silently dropped", c.Problems)
 	}
-}
-
-func TestWithNothingAnywhereItFallsBackToTheUserDir(t *testing.T) {
-	e := env(t, "darwin", "", nil)
-	if loc := e.Resolve(); loc.Path != filepath.Join(e.UserConfigDir(), FileName) || loc.Exists {
-		t.Fatalf("%+v", loc)
-	}
-}
-
-func TestTheEnvironmentVariableIsHonouredWhenHerdrSetsIt(t *testing.T) {
-	e := env(t, "darwin", "", map[string]string{"HERDR_PLUGIN_CONFIG_DIR": "/from/herdr"})
-	if e.PluginConfigDir() != "/from/herdr" {
-		t.Fatal(e.PluginConfigDir())
+	write(t, c.Location.Path, "")
+	if c := Load(e); len(c.Problems) != 1 || !strings.Contains(c.Problems[0], "merge it into") {
+		t.Fatalf("%q", c.Problems)
 	}
 }
 
 func TestWindowsFollowsHerdrsOwnConvention(t *testing.T) {
-	e := env(t, "windows", "", map[string]string{
+	e := env(t, "windows", map[string]string{
 		"APPDATA": `C:\Users\u\AppData\Roaming`, "LOCALAPPDATA": `C:\Users\u\AppData\Local`,
 	})
 	if got := e.UserConfigDir(); got != filepath.Join(`C:\Users\u\AppData\Roaming`, "herdrkeys") {
@@ -101,15 +64,15 @@ func TestWindowsFollowsHerdrsOwnConvention(t *testing.T) {
 	}
 }
 
-func TestStateNeverFollowsThePlugin(t *testing.T) {
-	e := env(t, "darwin", "", map[string]string{"HERDR_PLUGIN_CONFIG_DIR": "/plugin", "XDG_STATE_HOME": "/state"})
+func TestStateFollowsXDG(t *testing.T) {
+	e := env(t, "darwin", map[string]string{"XDG_STATE_HOME": "/state"})
 	if got := e.StateDir(); got != filepath.Join("/state", "herdrkeys") {
-		t.Fatalf("state = %q: one log, wherever the daemon was started", got)
+		t.Fatalf("state = %q", got)
 	}
 }
 
 func TestEverySettingIsRead(t *testing.T) {
-	e := env(t, "darwin", "", nil)
+	e := env(t, "darwin", nil)
 	write(t, filepath.Join(e.UserConfigDir(), FileName), `
 settle_ms = 250
 status_poll_ms = 1000
@@ -147,7 +110,7 @@ state_path = "ignored: the slot map is gone"
 }
 
 func TestABadSettingFallsBackAndSaysSo(t *testing.T) {
-	e := env(t, "windows", "", map[string]string{"APPDATA": t.TempDir()})
+	e := env(t, "windows", map[string]string{"APPDATA": t.TempDir()})
 	write(t, filepath.Join(e.UserConfigDir(), FileName), "usage = \"no\"\ndictation_chord = \"a+b\"\n")
 	c := Load(e)
 	if !slices.Equal(c.Plans, []string{"claude", "copilot"}) || c.DictationChord.String() != "left_control+left_gui" {
@@ -159,7 +122,7 @@ func TestABadSettingFallsBackAndSaysSo(t *testing.T) {
 }
 
 func TestAFileThatDoesNotParseIsAllDefaults(t *testing.T) {
-	e := env(t, "darwin", "", nil)
+	e := env(t, "darwin", nil)
 	write(t, filepath.Join(e.UserConfigDir(), FileName), "this is = = not toml")
 	c := Load(e)
 	if c.SettleSeconds != 0.3 || len(c.Problems) != 1 {
@@ -169,7 +132,7 @@ func TestAFileThatDoesNotParseIsAllDefaults(t *testing.T) {
 
 func plansFrom(t *testing.T, body string) Config {
 	t.Helper()
-	e := env(t, "darwin", "", nil)
+	e := env(t, "darwin", nil)
 	write(t, filepath.Join(e.UserConfigDir(), FileName), body)
 	return Load(e)
 }
@@ -213,7 +176,7 @@ func TestAnUnknownRepeatedOrNonNamePlanIsLeftOutAndAWrongShapeIsTheDefault(t *te
 }
 
 func TestTheTUIsSettingsAreSaidToNoLongerApply(t *testing.T) {
-	e := env(t, "darwin", "", nil)
+	e := env(t, "darwin", nil)
 	write(t, filepath.Join(e.UserConfigDir(), FileName), "terminal_app = \"/Applications/Ghostty.app\"\nsocket_path = \"~/x.sock\"\nserial_port = \"COM7\"\n")
 	c := Load(e)
 	if len(c.Problems) != 2 || !strings.Contains(c.Problems[0], "terminal_app no longer applies") || !strings.Contains(c.Problems[1], "socket_path") {

@@ -71,10 +71,8 @@ it is matters more than what it is doing. On the CN001, whose keys can draw
 what an agent is doing rather than colour it, it is worn in every state: there
 colour only ever says whose. A
 **project** there is a directory's name, so two agents in one repository share a
-colour and a worktree is its own project. An agent has one only while that
-plugin is installed and has reported since the pane appeared; a key with none
-shows its agent state instead, which is what every key did before the plugin
-existed. It is not an *agent* colour: nothing colours agents.
+colour and a worktree is its own project. herdrkeys works it out from the
+folder by herdrcolor's rule (ADR 0023), so every agent has one. It is not an *agent* colour: nothing colours agents.
 
 **Mark** — The shape a CN001 key draws to say what its agent is doing: a frozen
 spinner for `working`, `!` for `blocked`, a tick for `done`, `?` for `unknown`,

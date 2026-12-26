@@ -14,6 +14,7 @@ import (
 
 	"github.com/johnendean/herdrkeys/internal/config"
 	"github.com/johnendean/herdrkeys/internal/daemon"
+	"github.com/johnendean/herdrkeys/internal/host"
 	"github.com/johnendean/herdrkeys/internal/instance"
 )
 
@@ -74,7 +75,10 @@ func run(verbose bool, stderr io.Writer) int {
 	if !ok {
 		return 0
 	}
-	lock, err := instance.Acquire(dir, me())
+	info := me()
+	canType := (&host.Typist{}).CanType()
+	info.CanType = &canType // for doctor, which cannot ask on our behalf
+	lock, err := instance.Acquire(dir, info)
 	if err != nil {
 		log.Error("cannot hold the instance lock: " + err.Error())
 		return 1
@@ -105,9 +109,9 @@ func run(verbose bool, stderr io.Writer) int {
 
 // start starts the daemon detached, unless this build is already running.
 //
-// Herdr's startup hooks are one-shot and unsupervised, so this is what they
-// call: it must outlive the hook that ran it, and must be idempotent, since
-// Herdr runs it both at install and at every server start.
+// The login item runs this (ADR 0024), as Herdr's startup hook did: it must
+// outlive whatever ran it, and must be idempotent, since install, update and
+// login all run it.
 func start(stdout, stderr io.Writer) int {
 	env := config.System()
 	dir := env.StateDir()

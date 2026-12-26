@@ -26,7 +26,7 @@ import (
 	"strings"
 )
 
-// targets are the platforms the manifest claims (ADR 0021): macOS and Windows,
+// targets are the platforms herdrkeys supports (ADR 0021): macOS and Windows,
 // each on both architectures. Every one builds without cgo, from any machine.
 var targets = []struct{ goos, goarch string }{
 	{"darwin", "amd64"}, {"darwin", "arm64"},

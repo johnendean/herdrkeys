@@ -10,12 +10,15 @@ import (
 	"strings"
 )
 
-// Version must equal `version` in herdr-plugin.toml, which is also the
-// release tag the install fetches. A test holds the two together.
+// Version is this build's, and its release tag without the v. The release
+// workflow refuses a tag that does not match it.
 const Version = "0.2.2"
 
 const usageText = `usage: herdrkeys [-v] <command>
 
+  install   install this binary, started at login, and start it
+  update    install the latest release, if it is newer, and start it
+  uninstall stop the daemon, stop it starting at login, and remove it
   run       run the daemon in the foreground (the default)
   start     start the daemon detached, unless this build is already running
   stop      stop the running daemon cleanly, blanking the boards
@@ -48,14 +51,17 @@ func cli(args []string, stdout, stderr io.Writer) int {
 		command = args[0]
 	}
 	commands := map[string]func() int{
-		"run":     func() int { return run(verbose, stderr) },
-		"start":   func() int { return start(stdout, stderr) },
-		"stop":    func() int { return stop(stdout) },
-		"doctor":  func() int { return doctor(stdout) },
-		"adopt":   func() int { return adopt(stdout) },
-		"deploy":  func() int { return deploy(stdout) },
-		"tui":     func() int { return runTUI(verbose, stderr) },
-		"version": func() int { fmt.Fprintln(stdout, "herdrkeys", Version); return 0 },
+		"install":   func() int { return install(stdout, stderr) },
+		"update":    func() int { return update(stdout, stderr) },
+		"uninstall": func() int { return uninstall(stdout, stderr) },
+		"run":       func() int { return run(verbose, stderr) },
+		"start":     func() int { return start(stdout, stderr) },
+		"stop":      func() int { return stop(stdout) },
+		"doctor":    func() int { return doctor(stdout) },
+		"adopt":     func() int { return adopt(stdout) },
+		"deploy":    func() int { return deploy(stdout) },
+		"tui":       func() int { return runTUI(verbose, stderr) },
+		"version":   func() int { fmt.Fprintln(stdout, "herdrkeys", Version); return 0 },
 		// Asked by a running daemon on macOS: could a process started now
 		// type? Only a fresh one is told about a grant (ADR 0017).
 		"can-type": canTypeCommand,

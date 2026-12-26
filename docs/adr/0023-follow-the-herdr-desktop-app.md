@@ -8,7 +8,7 @@ Accepted
 
 Supersedes ADR 0022. Amends ADR 0001 (the transport), ADR 0005 (where status
 comes from) and ADR 0010 (where a project's colour comes from). Installing and
-starting the daemon without the TUI is a separate decision, still to come.
+starting the daemon without the TUI is ADR 0024.
 
 ## Context
 
@@ -80,5 +80,5 @@ pane events.
   key and the colour follow it too.
 - Raising the app on Windows is untested: the daemon passes its right to take
   the foreground to the app first, the standard way round the foreground lock.
-- herdrkeys is still installed and started by the TUI's plugin manager until
-  the install decision lands.
+- herdrkeys was still installed and started by the TUI's plugin manager until
+  ADR 0024.

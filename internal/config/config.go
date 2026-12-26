@@ -66,6 +66,13 @@ func Load(env Env) Config {
 	config := Defaults()
 	config.DictationChord = chord.DefaultFor(env.GOOS)
 	config.Location = location
+	if location.Stranded != "" {
+		verb := "move it to"
+		if location.Exists {
+			verb = "merge it into"
+		}
+		config.Problems = append(config.Problems, fmt.Sprintf("%s is not read since herdrkeys stopped being a Herdr plugin: %s %s", location.Stranded, verb, location.Path))
+	}
 	config.SalvageDir = filepath.Join(filepath.Dir(location.Path), "salvage")
 	data, err := os.ReadFile(location.Path)
 	if err != nil {

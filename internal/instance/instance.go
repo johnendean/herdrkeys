@@ -4,9 +4,8 @@
 // There is one set of boards, so there is one daemon. The running daemon
 // holds an OS lock on a file in its state directory for as long as it runs --
 // released by the OS however it ends -- and records beside it which build it
-// is. Every `herdr plugin update` installs into a fresh directory, so a start
-// from a different build asks the running one to stop cleanly, then runs
-// itself.
+// is. A start from a different build -- just updated, or run from a
+// checkout -- asks the running one to stop cleanly, then runs itself.
 package instance
 
 import (
@@ -24,6 +23,10 @@ type Info struct {
 	Version string    `json:"version"`
 	Path    string    `json:"path"` // the binary it runs from
 	Started time.Time `json:"started"`
+	// CanType is whether the daemon could type when it started. Only it can
+	// say: macOS answers for the process that asks, or the terminal that ran
+	// it. Nil from a build that did not record it.
+	CanType *bool `json:"can_type,omitempty"`
 }
 
 // Same reports whether two daemons are the same build.
