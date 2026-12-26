@@ -5,7 +5,10 @@ Date: 2026-09-03
 ## Status
 
 Accepted. Amended by ADR 0008, which replaces `agent.focus` with `pane.focus`
-after Herdr 0.9.0 stopped propagating the former to a viewing client.
+after Herdr 0.9.0 stopped propagating the former to a viewing client. Amended
+by ADR 0023: navigation goes to the Herdr desktop app, through herdr-core and
+the app's command line rather than the TUI's socket -- still never as a
+keyboard.
 
 ## Context
 

@@ -4,7 +4,8 @@ Date: 2026-11-06
 
 ## Status
 
-Accepted
+Superseded by ADR 0023: herdrkeys follows the Herdr desktop app, through
+`hc connect`, and no longer speaks the TUI's socket.
 
 Keeps ADR 0001's transport through the port in ADR 0021. Deliberately departs
 from herdrcolor, which talks to Herdr only through the `herdr` CLI.

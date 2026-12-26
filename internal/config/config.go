@@ -21,12 +21,12 @@ type Config struct {
 	ReconcileSeconds    float64
 	ReconnectMinSeconds float64
 	ReconnectMaxSeconds float64
-	ActivateTerminal    bool
-	TerminalApp         string // "" is auto-detected
-	SocketPath          string // "" is Herdr's default session
-	SerialPort          string // "" is auto-discovered
-	SalvageDir          string
-	Provision           bool
+	// Whether a press brings the Herdr window forward. The setting's name
+	// is from when it raised the terminal the TUI ran in.
+	ActivateTerminal bool
+	SerialPort       string // "" is auto-discovered
+	SalvageDir       string
+	Provision        bool
 	// The CN001's panel, 0-100. Its LCD is far brighter than the Keybow's
 	// LEDs at the same meaning, and the room decides how bright is right.
 	CN001Brightness int
@@ -129,13 +129,16 @@ func (c *Config) apply(data []byte, env Env) {
 			c.Plans = nil
 		}
 	}
-	text("terminal_app", &c.TerminalApp)
 	text("serial_port", &c.SerialPort)
-	var socket, salvage string
-	text("socket_path", &socket)
-	if socket != "" {
-		c.SocketPath = expandHome(socket, env.Home)
+	// Both were for the Herdr TUI (ADR 0023): which terminal to raise, and
+	// which session's socket to speak. Said rather than silently dropped, so
+	// someone who set one knows it no longer does anything.
+	for _, gone := range []string{"terminal_app", "socket_path"} {
+		if _, ok := raw[gone]; ok {
+			c.Problems = append(c.Problems, gone+" no longer applies: herdrkeys follows the Herdr desktop app")
+		}
 	}
+	var salvage string
 	text("salvage_dir", &salvage)
 	if salvage != "" {
 		c.SalvageDir = expandHome(salvage, env.Home)

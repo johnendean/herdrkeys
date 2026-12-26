@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -115,9 +116,7 @@ status_poll_ms = 1000
 reconcile_seconds = 10
 provision = false
 activate_terminal = false
-terminal_app = "/Applications/Ghostty.app"
 serial_port = "COM7"
-socket_path = "~/.config/herdr/sessions/work/herdr.sock"
 cn001_brightness = 140
 usage = false
 dictation_chord = "ctrl+win"
@@ -130,11 +129,8 @@ state_path = "ignored: the slot map is gone"
 	if c.Provision || c.ActivateTerminal || len(c.Plans) != 0 {
 		t.Fatalf("flags %+v", c)
 	}
-	if c.TerminalApp != "/Applications/Ghostty.app" || c.SerialPort != "COM7" {
+	if c.SerialPort != "COM7" {
 		t.Fatalf("strings %+v", c)
-	}
-	if c.SocketPath != filepath.Join(e.Home, ".config/herdr/sessions/work/herdr.sock") {
-		t.Fatalf("socket = %q", c.SocketPath)
 	}
 	if c.CN001Brightness != 100 {
 		t.Fatalf("brightness = %d: clamped", c.CN001Brightness)
@@ -213,5 +209,17 @@ func TestAnUnknownRepeatedOrNonNamePlanIsLeftOutAndAWrongShapeIsTheDefault(t *te
 	c = plansFrom(t, `plans = "claude"`)
 	if !slices.Equal(c.Plans, []string{"claude", "copilot"}) || len(c.Problems) != 1 {
 		t.Fatalf("plans = %v, problems = %v", c.Plans, c.Problems)
+	}
+}
+
+func TestTheTUIsSettingsAreSaidToNoLongerApply(t *testing.T) {
+	e := env(t, "darwin", "", nil)
+	write(t, filepath.Join(e.UserConfigDir(), FileName), "terminal_app = \"/Applications/Ghostty.app\"\nsocket_path = \"~/x.sock\"\nserial_port = \"COM7\"\n")
+	c := Load(e)
+	if len(c.Problems) != 2 || !strings.Contains(c.Problems[0], "terminal_app no longer applies") || !strings.Contains(c.Problems[1], "socket_path") {
+		t.Fatalf("%v", c.Problems)
+	}
+	if c.SerialPort != "COM7" {
+		t.Fatal("an old setting does not stop the rest being read")
 	}
 }

@@ -18,8 +18,5 @@ func (t *Typist) CanTypeAfresh() bool { return false }
 func (t *Typist) Ask()                {}
 func (t *Typist) Who() string         { return "nothing: this platform is not supported" }
 
-// Raiser does nothing here.
-type Raiser struct{ Override string }
-
-func (r *Raiser) Raise()           {}
-func (r *Raiser) Describe() string { return "" }
+// LetForeground does nothing here.
+func LetForeground() {}

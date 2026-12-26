@@ -6,14 +6,13 @@ import (
 	"io"
 	"math"
 	"path/filepath"
-	"runtime"
 	"strings"
 
 	"github.com/johnendean/herdrkeys/internal/board"
 	"github.com/johnendean/herdrkeys/internal/chord"
+	"github.com/johnendean/herdrkeys/internal/colour"
 	"github.com/johnendean/herdrkeys/internal/config"
 	"github.com/johnendean/herdrkeys/internal/daemon"
-	"github.com/johnendean/herdrkeys/internal/herdr"
 	"github.com/johnendean/herdrkeys/internal/host"
 	"github.com/johnendean/herdrkeys/internal/instance"
 	"github.com/johnendean/herdrkeys/internal/keybow"
@@ -50,23 +49,28 @@ func doctor(w io.Writer) int {
 		line(w, "", "PROBLEM  %s", problem)
 	}
 
-	path := socketPath(cfg)
-	snapshot, err := herdr.GetSnapshot(path, herdr.DefaultTimeout)
+	core := newCore()
+	snapshot, err := core.Snapshot()
 	var agents []state.Pane
 	if err != nil {
 		ok = false
-		line(w, "herdr", "%s  UNREACHABLE  (%v)", herdr.Endpoint(path), err)
+		line(w, "herdr-core", "%s  UNREACHABLE  (%v)", core.HC, err)
 	} else {
 		for _, p := range snapshot.Panes {
 			if p.Agent != nil {
 				agents = append(agents, p)
 			}
 		}
-		line(w, "herdr", "%s  ok  (%d panes, %d agent panes)", herdr.Endpoint(path), len(snapshot.Panes), len(agents))
-		// A key showing its state colour and a key whose agent has no
-		// project colour look identical on the board, by design -- so this
-		// is the only place the difference can be seen. Not a failure either
-		// way: no colours is what herdrkeys did before herdrcolor existed.
+		line(w, "herdr-core", "%s  ok  (%s, %s)", core.HC, count(len(snapshot.Panes), "terminal"), count(len(agents), "agent"))
+		// Not a failure: with the window closed the keys still show status,
+		// and a press opens it.
+		if werr := core.WindowError(); werr != nil {
+			line(w, "herdr window", "closed or unreachable  (keys show status; a press opens it; %v)", werr)
+		} else if snapshot.FocusedPaneID != nil {
+			line(w, "herdr window", "%s  open, focus on %s", core.App, *snapshot.FocusedPaneID)
+		} else {
+			line(w, "herdr window", "%s  open, focus on no agent", core.App)
+		}
 		line(w, "colours", "%s", colourReport(agents))
 		line(w, "git key", "%s", gitReport(agents))
 	}
@@ -134,13 +138,9 @@ func doctor(w io.Writer) int {
 	line(w, "log", "%s", filepath.Join(env.StateDir(), logName))
 
 	if !cfg.ActivateTerminal {
-		line(w, "terminal", "disabled in config")
-	} else if what := (&host.Raiser{Override: cfg.TerminalApp}).Describe(); what != "" {
-		line(w, "terminal", "%s", what)
-	} else if runtime.GOOS == "windows" {
-		line(w, "terminal", "UNDETECTED  (no Herdr client running in a terminal)")
+		line(w, "raise", "disabled in config")
 	} else {
-		line(w, "terminal", "UNDETECTED  (set terminal_app in config.toml)")
+		line(w, "raise", "the Herdr window, on a press")
 	}
 	if ok {
 		return 0
@@ -148,25 +148,29 @@ func doctor(w io.Writer) int {
 	return 1
 }
 
+// colourReport is the colour each agent's project wears (ADR 0023). A key in
+// its state colour and a key in a project colour that happens to match look
+// the same on the board, so this is where the difference can be seen.
 func colourReport(agents []state.Pane) string {
 	if len(agents) == 0 {
 		return "no agents to colour"
 	}
 	s := state.New()
 	s.ApplyAgents(agents)
-	coloured := 0
+	seen := map[string]bool{}
+	var parts []string
 	for _, p := range s.AgentPanes() {
-		if p.Colour != "" {
-			coloured++
+		project := colour.Project(p.Cwd)
+		if project == "" || seen[project] {
+			continue
 		}
+		seen[project] = true
+		parts = append(parts, project+" "+p.Colour)
 	}
-	switch coloured {
-	case 0:
-		return fmt.Sprintf("none of %d agents; keys show agent state alone (install herdrcolor, or run its sync)", len(agents))
-	case len(agents):
-		return fmt.Sprintf("all %d agents; their keys wear their project colour", len(agents))
+	if len(parts) == 0 {
+		return fmt.Sprintf("none of %d agents has a folder; keys show agent state alone", len(agents))
 	}
-	return fmt.Sprintf("%d of %d agents; the rest fall back to agent state (herdrcolor may not have synced since they appeared)", coloured, len(agents))
+	return "from each agent's folder: " + strings.Join(parts, ", ")
 }
 
 // gitReport is where a press of the git key would go now, found the way a
@@ -304,11 +308,19 @@ func runTUI(verbose bool, stderr io.Writer) int {
 		return 1
 	}
 	cfg := config.Load(config.System())
-	d := daemon.New(cfg, herdrClient{socketPath(cfg)}, &host.Typist{}, newLogger(io.Discard, verbose))
+	d := daemon.New(cfg, herdrClient{newCore()}, &host.Typist{}, newLogger(io.Discard, verbose))
 	d.AddBoard("tui", func(float64) (board.Device, error) { return dev, nil })
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() { <-instance.StopRequested(); cancel() }()
 	d.Run(ctx)
 	dev.Close()
 	return 0
+}
+
+// count is n things, said properly for one.
+func count(n int, thing string) string {
+	if n == 1 {
+		return "1 " + thing
+	}
+	return fmt.Sprintf("%d %ss", n, thing)
 }

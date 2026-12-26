@@ -14,15 +14,17 @@ These are Herdr's own terms and are used here exactly as Herdr defines them.
 
 **Tab** — Contains panes. Public ID `w1:t1`.
 
-**Pane** — One terminal. Public ID `w1:p1`. Pane IDs are stable and never reused.
+**Pane** — One terminal. In the desktop app, herdr-core's terminal, whose
+address (`t7`) is its ID (ADR 0023); in the TUI it was `w1:p1`. IDs are stable
+and never reused.
 A pane keeps its ID when the program inside it exits and a new one starts, so a
 pane outlives the agents that occupy it.
 
-**Agent** — A coding agent Herdr has recognised inside a pane. A pane has an
-agent only while one is detected; the pane's `agent` field is absent otherwise.
+**Agent** — A coding agent in a pane, reporting its status to herdr-core
+(OSC 7501). A pane has an agent only while one is reporting.
 
-**Agent list** — Every agent Herdr currently recognises, in the order Herdr
-presents them. Its agents pane renders this list; `agent.list` answers with it.
+**Agent list** — Every agent Herdr currently knows, in the order the desktop
+app's window lists them: spaces, then tabs.
 Spoken of as "the agents pane", but **pane** already means one terminal here, so
 the list is the list.
 
@@ -63,7 +65,7 @@ leaving the list frees its key and the agents after it move up; one appearing
 above another moves it down. No agent owns a key, nothing is remembered between
 runs, and a dark key in the grid is a free key.
 
-**Project colour** — The colour herdrcolor gives a project. On the Keybow it is
+**Project colour** — The colour a project gets by herdrcolor's rule, derived from its name (ADR 0023). On the Keybow it is
 worn by a key whose agent is `idle` or `done` — the two states where which agent
 it is matters more than what it is doing. On the CN001, whose keys can draw
 what an agent is doing rather than colour it, it is worn in every state: there

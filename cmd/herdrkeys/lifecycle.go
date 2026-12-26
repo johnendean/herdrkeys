@@ -139,11 +139,10 @@ func start(stdout, stderr io.Writer) int {
 	}
 	cmd := exec.Command(self, "run")
 	cmd.Stdout, cmd.Stderr = logFile, logFile
-	// Do not inherit the socket of whichever server ran this hook. There is
-	// one set of boards, so there is one daemon, and it must not end up bound
-	// to a named or throwaway session just because that server happened to
-	// start first. The daemon resolves the default session instead; to follow
-	// a named one, set socket_path in config.
+	// Do not inherit the session of whichever Herdr TUI ran this hook. There
+	// is one set of boards, so there is one daemon, and it follows the herdr-
+	// core the desktop app uses (ADR 0023), not a TUI session that happened
+	// to start first.
 	cmd.Env = withoutSession(os.Environ())
 	if err := startDetached(cmd); err != nil {
 		fmt.Fprintln(stderr, "herdrkeys: cannot start the daemon:", err)

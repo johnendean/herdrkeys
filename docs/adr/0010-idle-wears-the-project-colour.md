@@ -8,6 +8,8 @@ Accepted, and amended by ADR 0012. Its reasoning about the wire format, the
 saturation of the palette and the fallback still holds. Its decision that
 `done` must keep a hue of its own does not: ADR 0012 gives `done` the project
 colour too, and separates it from `idle` by blink and brightness together.
+Amended by ADR 0023: the colour is derived from the project's folder by
+herdrcolor's own rule, rather than read from herdrcolor.
 
 ## Context
 

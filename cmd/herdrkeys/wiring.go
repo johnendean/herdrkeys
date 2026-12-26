@@ -9,34 +9,29 @@ import (
 	"github.com/johnendean/herdrkeys/internal/board"
 	"github.com/johnendean/herdrkeys/internal/config"
 	"github.com/johnendean/herdrkeys/internal/daemon"
-	"github.com/johnendean/herdrkeys/internal/herdr"
+	"github.com/johnendean/herdrkeys/internal/herdrcore"
 	"github.com/johnendean/herdrkeys/internal/host"
 	"github.com/johnendean/herdrkeys/internal/keybow"
-	"github.com/johnendean/herdrkeys/internal/state"
+	"github.com/johnendean/herdrkeys/internal/remote"
 )
 
-// herdrClient is Herdr's socket, as the daemon asks it things.
-type herdrClient struct{ path string }
+// herdrClient is the Herdr desktop app, as the daemon asks it things.
+type herdrClient struct{ *herdrcore.Client }
 
+// Subscribe hands the daemon a stream, and never a nil one dressed as a
+// Stream.
 func (h herdrClient) Subscribe() (daemon.Stream, error) {
-	return herdr.Subscribe(h.path, herdr.DefaultTimeout)
-}
-func (h herdrClient) Snapshot() (state.Snapshot, error) {
-	return herdr.GetSnapshot(h.path, herdr.DefaultTimeout)
-}
-func (h herdrClient) Agents() ([]state.Pane, error) {
-	return herdr.Agents(h.path, herdr.DefaultTimeout)
-}
-func (h herdrClient) Focus(paneID string) error {
-	return herdr.FocusAgent(h.path, paneID, herdr.DefaultTimeout)
-}
-func (h herdrClient) Endpoint() string { return herdr.Endpoint(h.path) }
-
-func socketPath(cfg config.Config) string {
-	if cfg.SocketPath != "" {
-		return cfg.SocketPath
+	stream, err := h.Client.Subscribe()
+	if err != nil {
+		return nil, err
 	}
-	return herdr.DefaultSocketPath()
+	return stream, nil
+}
+
+// newCore is the desktop app's client, finding hc and herdr-app where
+// Herdr's installer puts them when PATH does not.
+func newCore() *herdrcore.Client {
+	return herdrcore.New(remote.Find("hc"), remote.Find("herdr-app"))
 }
 
 // provisioner is package keybow, as the daemon provisions with it.
@@ -54,9 +49,12 @@ func (provisioner) HardReset(console string) bool   { return keybow.HardReset(co
 func newDaemon(cfg config.Config, log *slog.Logger) *daemon.Daemon {
 	self, _ := os.Executable()
 	typist := &host.Typist{Self: self}
-	d := daemon.New(cfg, herdrClient{socketPath(cfg)}, typist, log)
-	raiser := &host.Raiser{Override: cfg.TerminalApp}
-	d.Raise = raiser.Raise
+	core := newCore()
+	d := daemon.New(cfg, herdrClient{core}, typist, log)
+	d.Raise = func() {
+		host.LetForeground()
+		core.Raise()
+	}
 	d.Provisioner = provisioner{}
 
 	d.AddBoard("keybow", func(now float64) (board.Device, error) {
