@@ -29,7 +29,7 @@ jobs:
       # One broken platform should not hide the state of the other.
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        os: [avrea-macos-latest-8-vcpu, avrea-windows-latest-2-vcpu]
     steps:
       - uses: actions/checkout@v7
 
@@ -56,7 +56,7 @@ jobs:
   # source on this branch.
   release-targets:
     name: release targets build reproducibly
-    runs-on: ubuntu-latest
+    runs-on: avrea-ubuntu-latest-2-vcpu
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -74,7 +74,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        os: [avrea-macos-latest-8-vcpu, avrea-windows-latest-2-vcpu]
     env:
       # No daemon in CI: there is no Herdr and no board to start it for.
       HERDRKEYS_NO_START: "1"
@@ -124,7 +124,7 @@ jobs:
   # baker that writes the masks the CN001's drawing embeds.
   firmware:
     name: firmware and logos
-    runs-on: ubuntu-latest
+    runs-on: avrea-ubuntu-latest-2-vcpu
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
@@ -139,7 +139,7 @@ jobs:
   # whenever anything it needs does.
   build:
     name: build
-    runs-on: ubuntu-latest
+    runs-on: avrea-ubuntu-latest-2-vcpu
     needs: [test, release-targets, fetch, firmware]
     if: always()
     steps:
