@@ -12,7 +12,7 @@ import (
 
 // Version is this build's, and its release tag without the v. The release
 // workflow refuses a tag that does not match it.
-const Version = "0.2.2"
+const Version = "0.3.0"
 
 const usageText = `usage: herdrkeys [-v] <command>
 
