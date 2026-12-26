@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -179,5 +180,68 @@ func TestUpdateNeedsAnInstallToUpdate(t *testing.T) {
 	var out bytes.Buffer
 	if code := update(&out, &out); code == 0 || !strings.Contains(out.String(), "not installed") {
 		t.Fatalf("%d %s", code, out.String())
+	}
+}
+
+// fakeLogin is a login item that records what it was asked to start.
+type fakeLogin struct {
+	isRegistered, starts bool
+	registeredWith       []string
+}
+
+func (l *fakeLogin) register(dest string, _ io.Writer) error {
+	l.registeredWith = append(l.registeredWith, dest)
+	return nil
+}
+func (l *fakeLogin) unregister() error { return nil }
+func (l *fakeLogin) registered() bool  { return l.isRegistered }
+func (l *fakeLogin) startsNow() bool   { return l.starts }
+func (l *fakeLogin) describe() string  { return "fake" }
+
+func TestUpdateStartsTheNewBuildThroughTheLoginItem(t *testing.T) {
+	for name, c := range map[string]struct {
+		login    fakeLogin
+		directly bool
+	}{
+		"the login item starts it":   {fakeLogin{isRegistered: true, starts: true}, false},
+		"not started at login":       {fakeLogin{isRegistered: false, starts: true}, true},
+		"it only runs at next login": {fakeLogin{isRegistered: true, starts: false}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dest := isolated(t)
+			t.Setenv("HERDRKEYS_NO_START", "")
+			was := login
+			t.Cleanup(func() { login = was })
+			login = &c.login
+			wasStarted := daemonStarted
+			t.Cleanup(func() { daemonStarted = wasStarted })
+			daemonStarted = func(version string) bool { return version == "0.3.0" }
+			fakeInstalled(t, dest, "0.2.2")
+			fakeReleases(t, "v0.3.0", []byte("#!/bin/sh\necho ran $1\n"), false)
+			var out bytes.Buffer
+			if code := update(&out, &out); code != 0 {
+				t.Fatalf("%d %s", code, out.String())
+			}
+			if got := strings.Contains(out.String(), "ran start"); got != c.directly {
+				t.Fatalf("started directly: %v\n%s", got, out.String())
+			}
+			if got := len(c.login.registeredWith) == 1 && c.login.registeredWith[0] == dest; got == c.directly {
+				t.Fatalf("loaded again: %v", c.login.registeredWith)
+			}
+		})
+	}
+}
+
+func TestUpdateTriesAgainWhenTheNewBuildDoesNotStart(t *testing.T) {
+	was, wasStarted := login, daemonStarted
+	t.Cleanup(func() { login, daemonStarted = was, wasStarted })
+	for _, startsOn := range []int{1, 2, 3} {
+		fake := &fakeLogin{isRegistered: true, starts: true}
+		login = fake
+		daemonStarted = func(string) bool { return len(fake.registeredWith) == startsOn }
+		err := startUpdated("/x/herdrkeys", "0.3.0", io.Discard)
+		if (err != nil) != (startsOn > 2) || len(fake.registeredWith) != min(startsOn, 2) {
+			t.Errorf("starting on try %d: %v after %d", startsOn, err, len(fake.registeredWith))
+		}
 	}
 }

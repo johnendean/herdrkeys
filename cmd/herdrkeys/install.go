@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/johnendean/herdrkeys/internal/config"
+	"github.com/johnendean/herdrkeys/internal/instance"
 )
 
 // repo is where releases come from.
@@ -124,6 +125,45 @@ func startInstalled(dest string, stdout io.Writer) error {
 	cmd := exec.Command(dest, "start")
 	cmd.Stdout, cmd.Stderr = stdout, stdout
 	return cmd.Run()
+}
+
+// startUpdated starts a build just put in place of another, through the
+// login item where that can start it.
+//
+// On macOS a daemon started from here would count as part of whichever app
+// ran the update, and be asked about and allowed to type as that app (ADR
+// 0017).
+//
+// launchd reports the agent loaded whether or not its program then ran, and
+// macOS has been seen to kill a replaced binary's first start under launchd
+// (a launch constraint violation) and allow the next. So this waits to see
+// the new daemon, and tries once more.
+func startUpdated(dest, version string, stdout io.Writer) error {
+	if !login.registered() || !login.startsNow() {
+		return startInstalled(dest, stdout)
+	}
+	for try := 0; try < 2; try++ {
+		if err := login.register(dest, stdout); err != nil {
+			return err
+		}
+		if daemonStarted(version) {
+			fmt.Fprintf(stdout, "herdrkeys: %s is running\n", version)
+			return nil
+		}
+	}
+	return fmt.Errorf("the login item was loaded, but no %s daemon is running; try herdrkeys install", version)
+}
+
+// daemonStarted waits for a daemon of this version to be the one running. A
+// variable for tests. Longer than takeOver waits for the old one to stop.
+var daemonStarted = func(version string) bool {
+	dir := config.System().StateDir()
+	for deadline := time.Now().Add(15 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
+		if running, up := instance.Running(dir); up && running.Version == version {
+			return true
+		}
+	}
+	return false
 }
 
 // install copies this binary into place, registers it to start at login and
@@ -355,7 +395,7 @@ func update(stdout, stderr io.Writer) int {
 	if noStart() {
 		return 0
 	}
-	if err := startInstalled(dest, stdout); err != nil {
+	if err := startUpdated(dest, latest, stdout); err != nil {
 		fmt.Fprintln(stderr, "herdrkeys: cannot start the new build:", err)
 		return 1
 	}
