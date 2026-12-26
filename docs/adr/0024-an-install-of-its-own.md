@@ -47,7 +47,12 @@ herdrkeys installs itself, the way herdr-core does:
 - **`herdrkeys update`** reads the latest release from where GitHub's
   `/releases/latest` redirects, which needs no API and so has no rate limit.
   It makes the same checksum check, replaces the installed binary and starts
-  it; the new build takes over from the old (ADR 0021).
+  it; the new build takes over from the old (ADR 0021). On macOS it starts it by
+  loading the LaunchAgent again, not directly: a daemon started from a terminal
+  is asked about, and allowed to type, as the app that terminal belongs to (ADR
+  0017). It then waits to see the new daemon running, and loads the agent once
+  more if it is not: macOS was once seen to kill a replaced binary's first start
+  under launchd, with a launch constraint violation, and allow the next.
 - **`herdrkeys uninstall`** unregisters, stops the daemon, blanking the boards,
   and removes the binary, keeping config and the log.
 - **One config file**, in herdrkeys' own config directory. A file left in the
@@ -79,6 +84,9 @@ tag against `Version` in `cmd/herdrkeys/main.go` instead of the manifest.
   herdr-core as it always has.
 - A crashed daemon stays down until the next login or `herdrkeys start`, as it
   did under the startup hook.
+- The binary is only ad-hoc signed, so macOS takes each release for a new
+  program: after an update, the permission to type for the CN001 must be given
+  again. A stable signing identity would end that.
 - Updating is a command the person runs. Nothing checks for updates on its
   own.
 - Moving from the plugin is two steps: install, then
