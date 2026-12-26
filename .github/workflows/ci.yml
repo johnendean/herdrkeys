@@ -19,9 +19,8 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  # Both platforms the manifest claims (ADR 0021). The transport is a Unix
-  # socket on one and a named pipe on the other, and each is tested against a
-  # real one; the boards themselves have opt-in tests that need the hardware.
+  # Both platforms the manifest claims (ADR 0021). Herdr is a stand-in here
+  # (ADR 0023); the boards themselves have opt-in tests that need the hardware.
   test:
     name: test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

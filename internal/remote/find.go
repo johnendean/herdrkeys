@@ -30,7 +30,10 @@ func Find(name string) string {
 
 func usualPlaces(name string) []string {
 	if runtime.GOOS != "windows" {
+		home, _ := os.UserHomeDir()
 		return []string{
+			// Where Herdr's installer puts hc and herdr-app.
+			filepath.Join(home, ".local", "bin", name),
 			filepath.Join("/opt/homebrew/bin", name),
 			filepath.Join("/usr/local/bin", name),
 			filepath.Join("/usr/bin", name),

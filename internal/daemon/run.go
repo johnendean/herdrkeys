@@ -29,7 +29,7 @@ type pressed struct {
 func (d *Daemon) Run(ctx context.Context) error {
 	start := time.Now()
 	clock := func() float64 { return time.Since(start).Seconds() }
-	d.Log.Info("herdrkeys starting; socket=" + d.Herdr.Endpoint())
+	d.Log.Info("herdrkeys starting; herdr=" + d.Herdr.Endpoint())
 	defer d.Close()
 
 	events := make(chan streamed, 256)

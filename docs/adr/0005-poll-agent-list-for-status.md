@@ -4,7 +4,9 @@ Date: 2026-09-06
 
 ## Status
 
-Accepted
+Accepted, and amended by ADR 0023. herdr-core's event stream is reliable, so
+status is pushed; the daemon's poll still runs, but reads what the stream
+kept rather than asking.
 
 ## Context
 

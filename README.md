@@ -3,7 +3,7 @@
 [![CI](https://github.com/johnendean/herdrkeys/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/johnendean/herdrkeys/actions/workflows/ci.yml?query=branch%3Amain)
 
 Bind a [Pimoroni Keybow 2040](https://shop.pimoroni.com/products/keybow-2040),
-a Soomfon CN001, or both, to a running [Herdr](https://herdr.dev) session. The
+a Soomfon CN001, or both, to the [Herdr](https://herdr.dev) desktop app. The
 keys show what every agent is doing; pressing one jumps to it. On macOS and
 Windows.
 
@@ -16,8 +16,9 @@ Windows.
 
 ## What it does
 
-The keys mirror Herdr's agents pane: the first agent it lists is key 0, the
-second key 1, and so on along the bottom three rows. Close one and the agents
+The keys mirror the agents in the Herdr window, in the order it lists them --
+spaces, then tabs: the first agent is key 0, the second key 1, and so on along
+the bottom three rows. Close one and the agents
 below move up, exactly as they do on screen, so the key to press is the one in
 the position you can already see. The key's colour is that agent's lifecycle
 state:
@@ -54,14 +55,16 @@ not an agent at work.
 `idle` and `done` share a hue, and are never mistakable: done is seven times
 brighter and it is the only one of the two that moves.
 
-The colours come from
-[herdrcolor](https://github.com/johnendean/herdrcolor), which colours projects
-in Herdr's sidebar and publishes the hex for tools like this one. Without that
-plugin every idle key is dim green, exactly as before -- and `doctor` will say
-so, since the board cannot.
+A project is the last name in its agent's folder, and its colour comes from
+that name by [herdrcolor](https://github.com/johnendean/herdrcolor)'s rule: a
+hash picks one of six, and projects on screen together that would share one
+are spread across the rest. So a project wears the colour it wore in the Herdr
+TUI's sidebar. `doctor` lists each project's colour, since the board cannot
+say. See [ADR 0023](docs/adr/0023-follow-the-herdr-desktop-app.md).
 
-Press a key to focus that agent -- and to raise the terminal, because focusing
-an agent you cannot see is not focusing it.
+Press a key to focus that agent -- and to bring the Herdr window forward, or
+open it, because focusing an agent you cannot see is not focusing it. With the
+window closed the keys still show every agent's status.
 
 One row of four holds no agents. Twelve keys is more grid than the agents have
 ever asked for, and the fourth row is worth more as keys that do something else.
@@ -223,7 +226,7 @@ badge says what the agent is doing:
 | `unknown` | `?`, blue |
 
 A key whose agent has no project colour is grey behind its mark; a focused key
-has a light border. Project colours are herdrcolor's hex exactly; the Keybow
+has a light border. Project colours are herdrcolor's palette exactly; the Keybow
 has to saturate them to tell them apart on its LEDs, and the LCD does not. Mark
 colours are deliberately strong and *not* Catppuccin, which is herdrcolor's
 palette: a pastel means *whose*; a saturated colour means *what*. The spinner
@@ -245,6 +248,10 @@ indefinitely. A clean stop -- `herdrkeys stop`, `kill`, ctrl-c -- blanks it.
 ```bash
 herdr plugin install johnendean/herdrkeys
 ```
+
+For now herdrkeys is still installed, and started, by the Herdr TUI's plugin
+manager, so `herdr` must be installed too, though the keys follow the desktop
+app. An install of its own, started at login, is to come (ADR 0023).
 
 That is the whole install, on macOS and Windows, x86_64 or arm64. Nothing else
 needs to be installed first: herdrkeys is a single binary. Herdr clones the
@@ -297,16 +304,19 @@ bin/herdrkeys deploy                        # write device/ to the Keybow
 you which half is unhappy:
 
 ```
-config file      C:\Users\you\AppData\Roaming\herdr\plugins\config\herdrkeys\config.toml  (absent, using defaults)
-herdr            \\.\pipe\C:\Users\you\AppData\Roaming\herdr\herdr.sock  ok  (3 panes, 2 agent panes)
-colours          all 2 agents; their keys wear their project colour
-keybow           COM4  (console COM3)  in use by the running daemon (pid 24584)
+config file      /Users/you/.config/herdr/plugins/config/herdrkeys/config.toml  (absent, using defaults)
+herdr-core       /Users/you/.local/bin/hc  ok  (3 terminals, 2 agents)
+herdr window     /Users/you/.local/bin/herdr-app  open, focus on t2
+colours          from each agent's folder: herdrkeys #a6e3a1, api-server #94e2d5
+git key          https://github.com/you/herdrkeys/pulls
+keybow           /dev/cu.usbmodem1144403  (console /dev/cu.usbmodem1144401)  in use by the running daemon (pid 24584)
 cn001            serial 470B03784011  ok, opens alongside the running daemon (pid 24584)
-usage            ok  (session 20%, weekly 11%; credential: C:\Users\you\.claude\.credentials.json)
-dictation chord  left_control+left_gui  (matches Wispr Flow's push-to-talk)
-daemon           running, pid 24584  (0.2.1, C:\...\herdrkeys\bin\herdrkeys.exe)
-log              C:\Users\you\AppData\Local\herdrkeys\herdrkeys.log
-terminal         C:\Program Files\WindowsApps\...\WindowsTerminal.exe (window 0x803e0)
+usage claude     ok  (5H 20%, WEEK 11%; credential: the Keychain item Claude Code-credentials)
+usage copilot    ok  (MONTH 12.5%, overage allowed; credential: the gh CLI's login)
+dictation chord  right_alt  (matches Wispr Flow's push-to-talk)
+daemon           running, pid 24584  (0.2.1, /Users/you/.config/herdr/plugins/.../bin/herdrkeys)
+log              /Users/you/.local/state/herdrkeys/herdrkeys.log
+raise            the Herdr window, on a press
 ```
 
 Only one process can hold the keypad's serial port, so when the daemon is
@@ -324,10 +334,10 @@ pip install pytest && python -m pytest tests   # the CircuitPython firmware
 
 The interesting logic -- key ordering, settling, attention ordering -- is a
 pure function of plain data, so it is tested against a real 99-event recording
-of a live Herdr session in `internal/state/testdata/`. The transport is tested
-against a real Unix socket on macOS and a real named pipe on Windows. Tests
-that need the hardware are opt-in: `HERDRKEYS_LIVE=1` talks to the running
-Herdr, `HERDRKEYS_LIVE_KEYBOW=1` and `HERDRKEYS_KEYBOW_PORT=COM4` to a Keybow,
+of a live Herdr session in `internal/state/testdata/`. The Herdr client is
+tested against a stand-in herdr-core and window, with event shapes recorded
+from herdr-core 0.1.23. Tests that need the hardware are opt-in:
+`HERDRKEYS_LIVE_KEYBOW=1` and `HERDRKEYS_KEYBOW_PORT=COM4` talk to a Keybow,
 and `HERDRKEYS_LIVE_CN001=1` draws on a CN001.
 
 The firmware stays CircuitPython, so `tests/` still runs `device/code.py` under
@@ -364,36 +374,27 @@ it is in one place whoever started the daemon. Beside it is the lock that keeps
 herdrkeys to one daemon. Nothing else is kept between runs -- the keys are
 wherever Herdr's list puts them, so there is nothing to remember.
 
-### Named sessions
+### Which Herdr
 
-There is one keypad, so there is one daemon, and it targets Herdr's **default**
-session. The startup hook deliberately does not inherit the socket of whichever
-server invoked it -- otherwise a named or throwaway session could capture the
-keypad just by starting first. To follow a named session instead, set its socket
-explicitly:
-
-```toml
-socket_path = "~/.config/herdr/sessions/<name>/herdr.sock"   # macOS
-socket_path = 'C:\Users\you\AppData\Roaming\herdr\sessions\<name>\herdr.sock'   # Windows
-```
+There is one keypad, so there is one daemon, and it follows the herdr-core the
+desktop app uses: whichever `hc connect` reaches, so `HC_SESSION` in the
+daemon's environment picks another. It finds `hc` and `herdr-app` on PATH, or
+in `~/.local/bin` where Herdr's installer puts them.
 
 ```toml
 settle_ms         = 300     # how long a state must hold before it lights up
-status_poll_ms    = 500     # how often to ask Herdr what every agent is doing
+status_poll_ms    = 500     # how often to fold what herdr-core has said into the keys
 provision         = true    # write firmware to an unprovisioned board
-reconcile_seconds = 30      # how often to re-sync against session.snapshot
-activate_terminal = true    # raise the terminal when focusing an agent
-terminal_app      = ""      # macOS: the .app to raise, if it cannot be found
+reconcile_seconds = 30      # how often to re-sync against herdr-core
+activate_terminal = true    # bring the Herdr window forward when focusing an agent
 serial_port       = ""      # override the auto-discovered data port
-socket_path       = ""      # override the Herdr socket
 cn001_brightness  = 80      # the CN001's panel, 0-100
 plans             = ["claude", "copilot"]  # the CN001 strip's plans, in order; [] is off (ADR 0020)
 dictation_chord   = ""      # the keys Flow listens for; "" is this platform's default
 ```
 
-On Windows the terminal is found through the Herdr client's console, which
-names the Windows Terminal or console window it is drawn in, so there is
-nothing to set.
+`terminal_app` and `socket_path` were for the Herdr TUI and no longer do
+anything; `doctor` says so if they are set.
 
 Keys are numbered row-major with key 0 bottom-left, following PMK's own
 `number_to_xy`. To turn the board, set `ROTATION` in `device/code.py` to 0, 90,
@@ -415,11 +416,12 @@ Soomfon CN001 ──vendor HID, JPEGs───────┤
                                    ordering, settling, attention
                                         │
                                         ▼
-            Herdr's socket, JSON lines (ADR 0022): a Unix socket on
-            macOS, the named pipe \\.\pipe\<socket path> on Windows
-                  agent.list (polled, the status source)
-                  events.subscribe (pushed, a bonus)
-                  pane.focus on a press (+ agent.focus, ADR 0008)
+            the Herdr desktop app (ADR 0023)
+                  herdr-core, JSON-RPC through `hc connect`:
+                    events.subscribe (pushed, the status source)
+                  the window, through `herdr-app`:
+                    ls + status every 2 s (order and focus)
+                    do agent.focus, then raise, on a press
 ```
 
 The board is deliberately dumb: it renders frames and reports presses. It knows
