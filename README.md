@@ -314,7 +314,7 @@ cn001            serial 470B03784011  ok, opens alongside the running daemon (pi
 usage claude     ok  (5H 20%, WEEK 11%; credential: the Keychain item Claude Code-credentials)
 usage copilot    ok  (MONTH 12.5%, overage allowed; credential: the gh CLI's login)
 dictation chord  right_alt  (matches Wispr Flow's push-to-talk)
-daemon           running, pid 24584  (0.2.1, /Users/you/.config/herdr/plugins/.../bin/herdrkeys)
+daemon           running, pid 24584  (0.2.2, /Users/you/.config/herdr/plugins/.../bin/herdrkeys)
 log              /Users/you/.local/state/herdrkeys/herdrkeys.log
 raise            the Herdr window, on a press
 ```

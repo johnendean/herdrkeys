@@ -1,8 +1,8 @@
 id = "herdrkeys"
 name = "herdrkeys"
-# Also the release tag the install fetches (v0.2.1), and herdrkeys' own
+# Also the release tag the install fetches (v0.2.2), and herdrkeys' own
 # version: a test holds the binary to it.
-version = "0.2.1"
+version = "0.2.2"
 # The Herdr TUI whose plugin manager installs and starts herdrkeys, until it
 # has an install of its own (ADR 0023). The keys follow the desktop app.
 min_herdr_version = "0.9.5"
