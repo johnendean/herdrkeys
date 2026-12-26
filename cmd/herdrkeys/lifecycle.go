@@ -105,9 +105,9 @@ func run(verbose bool, stderr io.Writer) int {
 
 // start starts the daemon detached, unless this build is already running.
 //
-// Herdr's startup hooks are one-shot and unsupervised, so this is what they
-// call: it must outlive the hook that ran it, and must be idempotent, since
-// Herdr runs it both at install and at every server start.
+// The login item runs this (ADR 0024), as Herdr's startup hook did: it must
+// outlive whatever ran it, and must be idempotent, since install, update and
+// login all run it.
 func start(stdout, stderr io.Writer) int {
 	env := config.System()
 	dir := env.StateDir()

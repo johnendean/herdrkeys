@@ -9,6 +9,9 @@ Accepted
 Supersedes ADR 0003 (no third-party dependencies) and ADR 0015 (the CN001
 needs no third-party dependencies). Follows herdrcolor's ADR 0001.
 
+Amended by ADR 0024: herdrkeys' own install scripts fetch and check the binary
+now, not the Herdr TUI's plugin manager, and a login item starts it.
+
 ## Context
 
 herdrkeys should install with `herdr plugin install johnendean/herdrkeys` and

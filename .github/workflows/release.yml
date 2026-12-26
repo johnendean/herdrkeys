@@ -20,10 +20,10 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - name: Tag matches the manifest version
+      - name: Tag matches the binary's version
         run: |
-          version=$(sed -n 's/^version *= *"\([^"]*\)".*/\1/p' herdr-plugin.toml | head -n 1)
-          echo "tag ${GITHUB_REF_NAME}, manifest v${version}"
+          version=$(sed -n 's/^const Version = "\([^"]*\)".*/\1/p' cmd/herdrkeys/main.go | head -n 1)
+          echo "tag ${GITHUB_REF_NAME}, binary v${version}"
           [ "${GITHUB_REF_NAME}" = "v${version}" ]
 
       - run: go test ./...

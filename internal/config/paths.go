@@ -1,32 +1,22 @@
 // Package config is herdrkeys' configuration, and where things live on disk.
 //
-// herdrkeys can be launched three ways -- by Herdr as a plugin action, by
-// Herdr's startup hook, or by hand from a checkout -- and only the first two
-// get HERDR_PLUGIN_CONFIG_DIR in the environment. Keying off that variable
-// alone meant the same command read a different config file depending on how
-// it was invoked, which is the sort of thing that costs an hour to notice.
+// One config file, in herdrkeys' own config directory, however the daemon was
+// started (ADR 0024). While herdrkeys was a Herdr TUI plugin it was read from
+// the plugin's config directory first; a file left there is named, not read.
 //
-// So the plugin's directory is resolved whether or not Herdr set the variable,
-// and one order of precedence applies everywhere.
-//
-// State is deliberately not treated this way: it always lives in one place,
-// so the log stays in one place no matter who started the daemon.
+// State lives in one place too, so the log is always where doctor says.
 package config
 
 import (
-	"context"
 	"errors"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
-	"strings"
-	"time"
 )
 
-// PluginID is herdrkeys' id as a Herdr plugin.
-const PluginID = "herdrkeys"
+// Name is the folder herdrkeys' config and state live in.
+const Name = "herdrkeys"
 
 // FileName is the config file's name, wherever it lives.
 const FileName = "config.toml"
@@ -36,15 +26,12 @@ type Env struct {
 	Getenv func(string) string
 	GOOS   string
 	Home   string
-	// HerdrConfigDir asks Herdr for the plugin's config directory; nil when
-	// there is no Herdr to ask.
-	HerdrConfigDir func() string
 }
 
 // System is the real environment.
 func System() Env {
 	home, _ := os.UserHomeDir()
-	return Env{Getenv: os.Getenv, GOOS: runtime.GOOS, Home: home, HerdrConfigDir: askHerdr}
+	return Env{Getenv: os.Getenv, GOOS: runtime.GOOS, Home: home}
 }
 
 // UserConfigDir is herdrkeys' own config directory: `%APPDATA%\herdrkeys` on
@@ -53,22 +40,21 @@ func System() Env {
 func (e Env) UserConfigDir() string {
 	if e.GOOS == "windows" {
 		if appData := e.Getenv("APPDATA"); appData != "" {
-			return filepath.Join(appData, PluginID)
+			return filepath.Join(appData, Name)
 		}
 	}
-	return filepath.Join(e.xdg("XDG_CONFIG_HOME", ".config"), PluginID)
+	return filepath.Join(e.xdg("XDG_CONFIG_HOME", ".config"), Name)
 }
 
 // StateDir is where the log lives: `%LOCALAPPDATA%\herdrkeys` on Windows,
-// `$XDG_STATE_HOME/herdrkeys` elsewhere. Never the plugin's state directory:
-// one log, wherever the daemon was started from.
+// `$XDG_STATE_HOME/herdrkeys` elsewhere.
 func (e Env) StateDir() string {
 	if e.GOOS == "windows" {
 		if local := e.Getenv("LOCALAPPDATA"); local != "" {
-			return filepath.Join(local, PluginID)
+			return filepath.Join(local, Name)
 		}
 	}
-	return filepath.Join(e.xdg("XDG_STATE_HOME", filepath.Join(".local", "state")), PluginID)
+	return filepath.Join(e.xdg("XDG_STATE_HOME", filepath.Join(".local", "state")), Name)
 }
 
 func (e Env) xdg(variable, fallback string) string {
@@ -78,85 +64,40 @@ func (e Env) xdg(variable, fallback string) string {
 	return filepath.Join(e.Home, fallback)
 }
 
-// PluginConfigDir is the plugin's config directory as Herdr itself computes
-// it, or "".
-//
-// Herdr is asked rather than the path rebuilt here, because named sessions
-// move Herdr's config root and duplicating that logic would drift.
-func (e Env) PluginConfigDir() string {
-	if explicit := e.Getenv("HERDR_PLUGIN_CONFIG_DIR"); explicit != "" {
-		return explicit
-	}
-	if e.HerdrConfigDir == nil {
-		return ""
-	}
-	return e.HerdrConfigDir()
-}
-
-func askHerdr() string {
-	binary := os.Getenv("HERDR_BIN_PATH")
-	if binary == "" {
-		found, err := exec.LookPath("herdr")
-		if err != nil {
-			return ""
+// oldPluginDir is where Herdr kept the TUI plugin's config by default:
+// beside Herdr's own config, `~/.config/herdr` or `%APPDATA%\herdr`.
+func (e Env) oldPluginDir() string {
+	herdr := filepath.Join(e.xdg("XDG_CONFIG_HOME", ".config"), "herdr")
+	if e.GOOS == "windows" {
+		if appData := e.Getenv("APPDATA"); appData != "" {
+			herdr = filepath.Join(appData, "herdr")
 		}
-		binary = found
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	out, err := exec.CommandContext(ctx, binary, "plugin", "config-dir", PluginID).Output()
-	if err != nil {
-		return ""
-	}
-	return strings.TrimSpace(string(out))
+	return filepath.Join(herdr, "plugins", "config", Name)
 }
 
 // Location is the config file in effect.
 type Location struct {
 	Path   string // whether or not it exists
 	Exists bool
-	// Shadowed are real files being ignored, for doctor to name.
-	Shadowed []string
+	// Stranded is a config file the TUI plugin read, which is not read now,
+	// or "".
+	Stranded string
 }
 
-// Resolve picks one config file, preferring the plugin's when Herdr knows of
-// it.
-//
-// A directory Herdr has created counts as the plugin being present, since
-// `plugin config-dir` answers for uninstalled plugins too and so cannot be
-// used to tell them apart.
+// Resolve is the config file, in herdrkeys' own config directory.
 func (e Env) Resolve() Location {
-	var dirs []string
-	if plugin := e.PluginConfigDir(); plugin != "" {
-		dirs = append(dirs, plugin)
+	loc := Location{Path: filepath.Join(e.UserConfigDir(), FileName)}
+	loc.Exists = isFile(loc.Path)
+	if old := filepath.Join(e.oldPluginDir(), FileName); isFile(old) {
+		loc.Stranded = old
 	}
-	dirs = append(dirs, e.UserConfigDir())
-
-	var present []string
-	for _, dir := range dirs {
-		if isFile(filepath.Join(dir, FileName)) {
-			present = append(present, filepath.Join(dir, FileName))
-		}
-	}
-	if len(present) > 0 {
-		return Location{Path: present[0], Exists: true, Shadowed: present[1:]}
-	}
-	for _, dir := range dirs {
-		if isDir(dir) {
-			return Location{Path: filepath.Join(dir, FileName)}
-		}
-	}
-	return Location{Path: filepath.Join(dirs[len(dirs)-1], FileName)}
+	return loc
 }
 
 func isFile(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && info.Mode().IsRegular()
-}
-
-func isDir(path string) bool {
-	info, err := os.Stat(path)
-	return err == nil && info.IsDir()
 }
 
 func exists(path string) bool {

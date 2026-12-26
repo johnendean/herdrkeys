@@ -40,10 +40,6 @@ func doctor(w io.Writer) int {
 		absent = "  (absent, using defaults)"
 	}
 	line(w, "config file", "%s%s", cfg.Location.Path, absent)
-	for _, ignored := range cfg.Location.Shadowed {
-		ok = false
-		line(w, "", "IGNORING %s -- two config files, only the first is read", ignored)
-	}
 	for _, problem := range cfg.Problems {
 		ok = false
 		line(w, "", "PROBLEM  %s", problem)
@@ -130,6 +126,7 @@ func doctor(w io.Writer) int {
 		line(w, "", "the cn001 cannot type yet: allow %s", typist.Who())
 	}
 
+	line(w, "install", "%s", installReport())
 	if daemonUp {
 		line(w, "daemon", "running, pid %d  (%s, %s)", running.PID, running.Version, running.Path)
 	} else {

@@ -19,7 +19,7 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  # Both platforms the manifest claims (ADR 0021). Herdr is a stand-in here
+  # Both platforms herdrkeys supports (ADR 0021). Herdr is a stand-in here
   # (ADR 0023); the boards themselves have opt-in tests that need the hardware.
   test:
     name: test (${{ matrix.os }})
@@ -40,10 +40,7 @@ jobs:
       - run: go vet ./...
       - run: go test ./...
 
-      # The binary the manifest runs, at the path it runs it from, built and
-      # started on each runner. Whether Herdr's launcher resolves the
-      # extensionless argv to herdrkeys.exe was checked by hand for herdrcolor
-      # against Herdr 0.9.5; CI has no Herdr to ask.
+      # The binary, built and run on each runner.
       - run: go build -o bin/herdrkeys${{ runner.os == 'Windows' && '.exe' || '' }} ./cmd/herdrkeys
       - run: ./bin/herdrkeys version
         shell: bash
@@ -51,7 +48,7 @@ jobs:
   # Every release target must build, and builds must be reproducible: install
   # checks each download against sums committed before CI builds anything. This
   # builds everything twice and compares. It does not compare against
-  # checksums.txt, which describes the release the manifest names, not the
+  # checksums.txt, which describes the latest release, not the
   # source on this branch.
   release-targets:
     name: release targets build reproducibly
@@ -66,16 +63,17 @@ jobs:
       - run: git checkout -- checksums.txt
 
   # The install scripts, against a locally built "release": a good binary must
-  # install, and a tampered one must be refused.
-  fetch:
-    name: fetch (${{ matrix.os }})
+  # install and run its own `install`, and a tampered one must be refused.
+  # Nothing is registered or started: a runner has no login session to
+  # register with, and no boards (HERDRKEYS_NO_START).
+  install:
+    name: install (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         os: [avrea-macos-latest-8-vcpu, avrea-windows-latest-2-vcpu]
     env:
-      # No daemon in CI: there is no Herdr and no board to start it for.
       HERDRKEYS_NO_START: "1"
     steps:
       - uses: actions/checkout@v7
@@ -84,38 +82,43 @@ jobs:
           go-version-file: go.mod
       - run: go run ./tools/release
 
-      - name: fetch.sh
+      - name: install.sh
         if: runner.os != 'Windows'
         shell: bash
         run: |
-          export HERDRKEYS_RELEASE_URL="file://$PWD/dist"
-          sh ./bin/fetch.sh
-          ./bin/herdrkeys version
-          rm bin/herdrkeys
+          export HERDRKEYS_INSTALL_DIR="$RUNNER_TEMP/bin"
+          export HERDRKEYS_CHECKSUMS_URL="file://$PWD/checksums.txt"
+          HERDRKEYS_RELEASE_URL="file://$PWD/dist" sh ./install.sh
+          "$HERDRKEYS_INSTALL_DIR/herdrkeys" version
+          rm -r "$HERDRKEYS_INSTALL_DIR"
           mkdir bad && for f in dist/*; do cp "$f" bad/ && echo x >> "bad/$(basename "$f")"; done
-          if HERDRKEYS_RELEASE_URL="file://$PWD/bad" sh ./bin/fetch.sh; then
+          if HERDRKEYS_RELEASE_URL="file://$PWD/bad" sh ./install.sh; then
             echo "a tampered binary was installed"; exit 1
           fi
-          test ! -e bin/herdrkeys
+          test ! -e "$HERDRKEYS_INSTALL_DIR/herdrkeys"
 
-      - name: fetch.ps1
+      - name: install.ps1
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $env:HERDRKEYS_RELEASE_URL = "file:///$($PWD.Path -replace '\\','/')/dist"
-          powershell -NoProfile -ExecutionPolicy Bypass -File bin/fetch.ps1
+          $root = ($PWD.Path -replace '\\','/')
+          $env:HERDRKEYS_INSTALL_DIR = Join-Path $env:RUNNER_TEMP 'bin'
+          $env:HERDRKEYS_CHECKSUMS_URL = "file:///$root/checksums.txt"
+          $env:HERDRKEYS_RELEASE_URL = "file:///$root/dist"
+          powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          ./bin/herdrkeys.exe version
-          Remove-Item bin/herdrkeys.exe
+          & (Join-Path $env:HERDRKEYS_INSTALL_DIR 'herdrkeys.exe') version
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Remove-Item -Recurse $env:HERDRKEYS_INSTALL_DIR
           New-Item -ItemType Directory bad | Out-Null
           Get-ChildItem dist | ForEach-Object {
             Copy-Item $_.FullName bad/
             Add-Content -Path "bad/$($_.Name)" -Value 'x'
           }
-          $env:HERDRKEYS_RELEASE_URL = "file:///$($PWD.Path -replace '\\','/')/bad"
-          powershell -NoProfile -ExecutionPolicy Bypass -File bin/fetch.ps1
+          $env:HERDRKEYS_RELEASE_URL = "file:///$root/bad"
+          powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1
           if ($LASTEXITCODE -eq 0) { Write-Error 'a tampered binary was installed'; exit 1 }
-          if (Test-Path bin/herdrkeys.exe) { Write-Error 'tampered binary left behind'; exit 1 }
+          if (Test-Path (Join-Path $env:HERDRKEYS_INSTALL_DIR 'herdrkeys.exe')) { Write-Error 'tampered binary left behind'; exit 1 }
           exit 0
 
   # The firmware stays CircuitPython (ADR 0021), so it is still tested under

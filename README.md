@@ -245,66 +245,85 @@ indefinitely. A clean stop -- `herdrkeys stop`, `kill`, ctrl-c -- blanks it.
 
 ## Install
 
+On macOS:
+
 ```bash
-herdr plugin install johnendean/herdrkeys
+curl -fsSL https://raw.githubusercontent.com/johnendean/herdrkeys/main/install.sh | sh
 ```
 
-For now herdrkeys is still installed, and started, by the Herdr TUI's plugin
-manager, so `herdr` must be installed too, though the keys follow the desktop
-app. An install of its own, started at login, is to come (ADR 0023).
+On Windows, in PowerShell:
 
-That is the whole install, on macOS and Windows, x86_64 or arm64. Nothing else
-needs to be installed first: herdrkeys is a single binary. Herdr clones the
-plugin and runs `bin/fetch.sh` (or `bin/fetch.ps1` on Windows), which downloads
-the release binary for your platform, refuses it unless its SHA-256 matches
-`checksums.txt` in the commit Herdr cloned, and starts the daemon. With a
-Keybow plugged in, the daemon writes the firmware, resets the board so
-`boot.py` takes effect, and connects -- no replugging. A Keybow already
-running older herdrkeys firmware is brought up to date the same way. Windows is
-supported, but Herdr itself still calls plugins on Windows a preview.
+```powershell
+powershell -c "irm https://raw.githubusercontent.com/johnendean/herdrkeys/main/install.ps1 | iex"
+```
 
-There is one daemon, and Herdr's startup hook starts it each time Herdr starts.
-`herdr plugin update` installs the new build into a fresh directory, and the
-new build's start asks the old daemon to stop and takes over from it. See
-[ADR 0021](docs/adr/0021-a-go-binary-fetched-at-install.md).
+That is the whole install, x86_64 or arm64, the same pattern Herdr's own
+installers use. You need the Herdr desktop app, and nothing else: herdrkeys is
+a single binary. The script downloads the latest release for your platform,
+refuses it unless its SHA-256 matches `checksums.txt` in the tagged commit, and
+runs its `install`, which:
+
+- copies it to `~/.local/bin/herdrkeys`, beside Herdr's `hc` and `herdr-app`
+  (`%LOCALAPPDATA%\Programs\herdrkeys\herdrkeys.exe` on Windows);
+- starts it at login: a LaunchAgent, `~/Library/LaunchAgents/dev.herdrkeys.plist`,
+  on macOS, and a `herdrkeys` value under
+  `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` on Windows;
+- starts it now. With a Keybow plugged in, the daemon writes the firmware,
+  resets the board so `boot.py` takes effect, and connects, with no replugging.
+  A Keybow already running older herdrkeys firmware is brought up to date the
+  same way.
+
+Run the line again to reinstall. `HERDRKEYS_VERSION=0.2.2` before it installs a
+particular release. See [ADR 0024](docs/adr/0024-an-install-of-its-own.md).
+
+### Update
+
+```bash
+herdrkeys update
+```
+
+installs the latest release, if it is newer, with the same checksum check, and
+starts it. There is one daemon, and a start from a different build asks the
+running one to stop and takes over from it.
 
 ### Uninstall
 
-Herdr has no uninstall hook, so it takes two steps:
-
 ```bash
-herdr plugin action invoke herdrkeys.stop   # stop the daemon, blanking the boards
-herdr plugin uninstall herdrkeys
+herdrkeys uninstall
 ```
 
-Skip the first and the daemon runs on, from a directory that is about to go.
+stops it starting at login, stops the daemon, blanking the boards, and removes
+the binary. Your config and the log are kept.
+
+**Moving from the Herdr TUI plugin.** Before 0.3, herdrkeys was a plugin of the
+Herdr TUI. After installing as above, remove it with
+`herdr plugin uninstall herdrkeys`. A `config.toml` you kept in the plugin's
+config directory is no longer read: `doctor` names it and where to move it.
 
 **If your Keybow already carries firmware of your own**, herdrkeys will not
 touch it. The keypad stays dark and the log tells you to run:
 
 ```bash
-herdr plugin action invoke herdrkeys.adopt
+herdrkeys adopt
 ```
 
-which copies what is on the board into the plugin's config directory --
+which copies what is on the board into `salvage/` beside your config --
 timestamped, so it never overwrites an earlier rescue -- and only then takes the
 board over. See [ADR 0004](docs/adr/0004-provision-only-with-consent.md).
 
-From a checkout instead, with Go installed -- a checkout that has a binary of
-its own skips the download:
+From a checkout instead, with Go installed:
 
 ```bash
 go build -o bin/herdrkeys ./cmd/herdrkeys   # bin/herdrkeys.exe on Windows
-herdr plugin link .                         # and Herdr runs it as the plugin
-bin/herdrkeys run                           # or run the daemon in the foreground
+bin/herdrkeys run                           # run the daemon in the foreground
+bin/herdrkeys install                       # or install this build, started at login
 bin/herdrkeys deploy                        # write device/ to the Keybow
 ```
 
-`herdr plugin action invoke herdrkeys.doctor` (or `bin/herdrkeys doctor`) tells
-you which half is unhappy:
+`herdrkeys doctor` tells you which half is unhappy:
 
 ```
-config file      /Users/you/.config/herdr/plugins/config/herdrkeys/config.toml  (absent, using defaults)
+config file      /Users/you/.config/herdrkeys/config.toml  (absent, using defaults)
 herdr-core       /Users/you/.local/bin/hc  ok  (3 terminals, 2 agents)
 herdr window     /Users/you/.local/bin/herdr-app  open, focus on t2
 colours          from each agent's folder: herdrkeys #a6e3a1, api-server #94e2d5
@@ -314,7 +333,8 @@ cn001            serial 470B03784011  ok, opens alongside the running daemon (pi
 usage claude     ok  (5H 20%, WEEK 11%; credential: the Keychain item Claude Code-credentials)
 usage copilot    ok  (MONTH 12.5%, overage allowed; credential: the gh CLI's login)
 dictation chord  right_alt  (matches Wispr Flow's push-to-talk)
-daemon           running, pid 24584  (0.2.2, /Users/you/.config/herdr/plugins/.../bin/herdrkeys)
+install          0.2.2 at /Users/you/.local/bin/herdrkeys, starts at login (LaunchAgent /Users/you/Library/LaunchAgents/dev.herdrkeys.plist)
+daemon           running, pid 24584  (0.2.2, /Users/you/.local/bin/herdrkeys)
 log              /Users/you/.local/state/herdrkeys/herdrkeys.log
 raise            the Herdr window, on a press
 ```
@@ -344,8 +364,7 @@ The firmware stays CircuitPython, so `tests/` still runs `device/code.py` under
 CPython against stand-in libraries. `scripts/bake_logos.py` turns
 `assets/logos/*.svg` into the masks the CN001's drawing embeds.
 
-Releases are cut by setting `version` in `herdr-plugin.toml` and `Version` in
-`cmd/herdrkeys/main.go`, running `go run ./tools/release` to rewrite
+Releases are cut by setting `Version` in `cmd/herdrkeys/main.go`, running `go run ./tools/release` to rewrite
 `checksums.txt`, and pushing a `v` tag once that commit is on `main`. CI
 rebuilds from the tag and refuses to publish if any binary differs from the
 sums.
@@ -354,22 +373,9 @@ sums.
 
 Everything has a working default, and the config file is optional.
 
-herdrkeys can be started three ways -- by a Herdr plugin action, by Herdr's
-startup hook, or by hand from a checkout -- and only the first two get
-`HERDR_PLUGIN_CONFIG_DIR` in the environment. Rather than let that decide, the
-plugin's directory is resolved either way and one precedence applies:
-
-| On disk | In effect |
-| --- | --- |
-| both files | the plugin's, and `doctor` names the shadowed one |
-| only your own | that one; your settings are never silently dropped |
-| only the plugin's | the plugin's |
-| neither | the plugin's directory if Herdr made one, else your own |
-
-Your own is `~/.config/herdrkeys/config.toml` on macOS and
-`%APPDATA%\herdrkeys\config.toml` on Windows. `doctor` always prints the file
-actually in effect. The log is deliberately not resolved this way: it always
-lives in `~/.local/state/herdrkeys/` (`%LOCALAPPDATA%\herdrkeys\` on Windows), so
+The config file is `~/.config/herdrkeys/config.toml` on macOS and
+`%APPDATA%\herdrkeys\config.toml` on Windows, and `doctor` prints it. The log
+always lives in `~/.local/state/herdrkeys/` (`%LOCALAPPDATA%\herdrkeys\` on Windows), so
 it is in one place whoever started the daemon. Beside it is the lock that keeps
 herdrkeys to one daemon. Nothing else is kept between runs -- the keys are
 wherever Herdr's list puts them, so there is nothing to remember.
