@@ -12,7 +12,7 @@ import (
 
 // Version must equal `version` in herdr-plugin.toml, which is also the
 // release tag the install fetches. A test holds the two together.
-const Version = "0.2.0"
+const Version = "0.2.1"
 
 const usageText = `usage: herdrkeys [-v] <command>
 

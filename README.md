@@ -304,7 +304,7 @@ keybow           COM4  (console COM3)  in use by the running daemon (pid 24584)
 cn001            serial 470B03784011  ok, opens alongside the running daemon (pid 24584)
 usage            ok  (session 20%, weekly 11%; credential: C:\Users\you\.claude\.credentials.json)
 dictation chord  left_control+left_gui  (matches Wispr Flow's push-to-talk)
-daemon           running, pid 24584  (0.2.0, C:\...\herdrkeys\bin\herdrkeys.exe)
+daemon           running, pid 24584  (0.2.1, C:\...\herdrkeys\bin\herdrkeys.exe)
 log              C:\Users\you\AppData\Local\herdrkeys\herdrkeys.log
 terminal         C:\Program Files\WindowsApps\...\WindowsTerminal.exe (window 0x803e0)
 ```
