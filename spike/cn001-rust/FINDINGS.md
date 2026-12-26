@@ -39,8 +39,10 @@ Two firmware rules any port must keep, both learnt the hard way here:
   blinks for "no host", so the host must resend frames as a heartbeat.
 - Only the function and git keys flash. A flash for any other slot is ignored.
 
-The board runs the go-port branch's protocol 3 firmware; `main`'s Python
-daemon speaks 2 and refuses it, leaking the port on every retry
-(`SerialDevice.__init__` does not close it when the handshake fails).
+The board runs the go-port branch's protocol 3 firmware. At the time,
+`main`'s Python daemon spoke 2 and refused it, leaking the port on every
+retry (`SerialDevice.__init__` did not close it when the handshake failed).
+Moot since the Go port merged (PR #33): `main` speaks 3 and the Python
+daemon is gone.
 
 Not covered: the herdr-core socket / Windows named pipe.
