@@ -111,10 +111,22 @@ func run(verbose bool, stderr io.Writer) int {
 //
 // The login item runs this (ADR 0024), as Herdr's startup hook did: it must
 // outlive whatever ran it, and must be idempotent, since install, update and
-// login all run it.
+// login all run it. Run by hand, the installed build has the login item start
+// it instead, where that can.
 func start(stdout, stderr io.Writer) int {
 	env := config.System()
 	dir := env.StateDir()
+	if self, err := os.Executable(); err == nil && startsByLogin(self) {
+		if running, up := instance.Running(dir); up && running.Same(me()) {
+			fmt.Fprintf(stdout, "herdrkeys: already running, pid %d\n", running.PID)
+			return 0
+		}
+		if err := startByLogin(self, Version, stdout); err != nil {
+			fmt.Fprintln(stderr, "herdrkeys: cannot start the daemon:", err)
+			return 1
+		}
+		return 0
+	}
 	ok, err := takeOver(dir, stdout)
 	if err != nil {
 		fmt.Fprintln(stderr, "herdrkeys:", err)

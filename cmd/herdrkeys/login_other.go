@@ -16,4 +16,5 @@ func (platformLogin) register(string, io.Writer) error {
 func (platformLogin) unregister() error { return nil }
 func (platformLogin) registered() bool  { return false }
 func (platformLogin) startsNow() bool   { return false }
+func (platformLogin) startedThis() bool { return false }
 func (platformLogin) describe() string  { return "none" }

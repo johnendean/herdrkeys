@@ -115,6 +115,12 @@ func (platformLogin) registered() bool {
 // startsNow: bootstrap runs a RunAtLoad agent at once.
 func (platformLogin) startsNow() bool { return true }
 
+// startedThis: launchd names the job in what it runs, and is its parent. The
+// name alone is inherited by whatever the daemon goes on to open.
+func (platformLogin) startedThis() bool {
+	return os.Getenv("XPC_SERVICE_NAME") == agentLabel && os.Getppid() == 1
+}
+
 func (platformLogin) describe() string {
 	path, _ := agentPath()
 	return "LaunchAgent " + path

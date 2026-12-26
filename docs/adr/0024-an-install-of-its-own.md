@@ -53,6 +53,7 @@ herdrkeys installs itself, the way herdr-core does:
   0017). It then waits to see the new daemon running, and loads the agent once
   more if it is not: macOS was once seen to kill a replaced binary's first start
   under launchd, with a launch constraint violation, and allow the next.
+  `herdrkeys start` run by hand from the installed build goes the same way.
 - **`herdrkeys uninstall`** unregisters, stops the daemon, blanking the boards,
   and removes the binary, keeping config and the log.
 - **One config file**, in herdrkeys' own config directory. A file left in the
