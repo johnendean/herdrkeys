@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>herdrkeys on the Herdr app</title>
+<meta name="claude:search" content="An architecture diagram for moving the herdrkeys keypad daemon from the Herdr terminal app to the Herdr desktop app on macOS, Linux and Windows. Boxes and labelled arrows show the keypads, a Go daemon built on the existing Go port, herdr-core and the app window, and the Herdr TUI connection being dropped, with notes on what changes, what is lost with the TUI, and what is still open.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b0b0b);--ink:light-dark(#0b0b0b,#f2f2f2);--muted:light-dark(#555,#a8a8a8);--mint:#b8f5d0;--line:light-dark(#d8d8d8,#2a2a2a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+header{background:var(--mint);color:#0b0b0b}
+header div,main{max-width:1240px;margin:0 auto;padding:28px 20px}
+h1{font:700 clamp(32px,5vw,48px)/1.05 "Space Grotesk",sans-serif;margin:0 0 10px}
+header p{margin:0;max-width:68ch;font-size:17px}
+h2{font:700 24px/1.15 "Space Grotesk",sans-serif;margin:36px 0 12px}
+figure{margin:0}
+svg{width:100%;height:auto;display:block}
+figcaption{color:var(--muted);font-size:14px;margin-top:10px;max-width:80ch}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:8px 40px}
+ul{padding-left:20px;margin:0}
+li{margin:6px 0;max-width:70ch}
+code{font-size:14px;overflow-wrap:anywhere}
+.key{display:inline-block;width:12px;height:12px;background:var(--mint);border:1px solid #0b0b0b;vertical-align:-1px;margin-right:4px}
+ol{padding-left:22px;margin:0}
+footer{color:var(--muted);font-size:14px;border-top:1px solid var(--line);margin-top:40px;padding-top:14px}
+</style>
+</head>
+<body>
+<header><div>
+<h1>herdrkeys on the Herdr app</h1>
+<p>One Go daemon, built from the Go port (merged as PR #33, released as v0.2.x) as a single binary for macOS, Windows and Linux, owns the keypads and talks only to the Herdr desktop app: herdr-core sends it agent status, and the app's command line takes its focus requests. Support for the Herdr TUI is dropped.</p>
+</div></header>
+<main>
+<figure>
+<svg viewBox="0 0 1000 580" role="img" aria-label="The herdrkeys daemon, built on the Go port, sits between the keypads and the Herdr desktop app. Keypads send presses and receive LEDs and key images. herdr-core pushes status events to the daemon. The daemon sends agent.focus and send_key to the Herdr app. Its old connection to the Herdr TUI socket is removed. An optional mod inside the app exchanges files with the daemon. The OS service manager starts the daemon at login." font-family="Inter, system-ui, sans-serif" font-size="13" fill="currentColor">
+<defs>
+<marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
+</defs>
+<g fill="none" stroke="currentColor" stroke-width="1.5">
+<rect x="20" y="150" width="180" height="70" rx="8"/>
+<rect x="20" y="330" width="180" height="70" rx="8"/>
+<rect x="300" y="110" width="320" height="380" rx="10" stroke-width="2.5"/>
+<rect x="320" y="150" width="280" height="96" rx="6"/>
+<rect x="320" y="262" width="280" height="80" rx="6" fill="#b8f5d0" stroke="#0b0b0b"/>
+<rect x="320" y="358" width="280" height="112" rx="6"/>
+<rect x="740" y="20" width="240" height="56" rx="8"/>
+<rect x="740" y="126" width="240" height="96" rx="8" stroke-width="2"/>
+<rect x="740" y="290" width="240" height="200" rx="8" stroke-width="2"/>
+<rect x="760" y="400" width="200" height="72" rx="6" stroke-dasharray="5 4"/>
+<rect x="340" y="526" width="240" height="44" rx="8" stroke-dasharray="5 4"/>
+</g>
+<!-- the dropped TUI connection -->
+<g opacity="0.45" stroke="currentColor" stroke-width="1.5" fill="none">
+<rect x="20" y="460" width="180" height="70" rx="8" stroke-dasharray="3 4"/>
+<line x1="200" y1="480" x2="298" y2="480" stroke-dasharray="3 4"/>
+<line x1="240" y1="470" x2="260" y2="490"/><line x1="260" y1="470" x2="240" y2="490"/>
+</g>
+<g opacity="0.55">
+<text x="110" y="490" text-anchor="middle" font-weight="600">Herdr TUI socket</text>
+<text x="110" y="510" text-anchor="middle" font-size="12">+ herdrcolor · dropped</text>
+</g>
+<g stroke="currentColor" stroke-width="1.5" fill="none">
+<line x1="200" y1="175" x2="298" y2="175" marker-end="url(#a)"/>
+<line x1="298" y1="198" x2="202" y2="198" marker-end="url(#a)"/>
+<line x1="200" y1="355" x2="298" y2="355" marker-end="url(#a)"/>
+<line x1="298" y1="378" x2="202" y2="378" marker-end="url(#a)"/>
+<line x1="860" y1="76" x2="860" y2="124" marker-end="url(#a)"/>
+<line x1="738" y1="185" x2="622" y2="185" marker-end="url(#a)"/>
+<line x1="622" y1="302" x2="738" y2="302" marker-end="url(#a)"/>
+<line x1="860" y1="288" x2="860" y2="224" marker-end="url(#a)" marker-start="url(#a)"/>
+<line x1="758" y1="436" x2="622" y2="436" marker-end="url(#a)" marker-start="url(#a)" stroke-dasharray="5 4"/>
+<line x1="460" y1="524" x2="460" y2="492" marker-end="url(#a)" stroke-dasharray="5 4"/>
+</g>
+<text x="110" y="180" text-anchor="middle" font-weight="600">Keybow 2040</text>
+<text x="110" y="200" text-anchor="middle" font-size="12">USB serial, protocol 3</text>
+<text x="110" y="360" text-anchor="middle" font-weight="600">Soomfon CN001</text>
+<text x="110" y="380" text-anchor="middle" font-size="12">USB HID, LCD keys</text>
+<text x="250" y="168" text-anchor="middle" font-size="12">presses</text>
+<text x="250" y="214" text-anchor="middle" font-size="12">LEDs</text>
+<text x="250" y="348" text-anchor="middle" font-size="12">presses</text>
+<text x="250" y="394" text-anchor="middle" font-size="12">key images</text>
+<text x="460" y="136" text-anchor="middle" font-weight="700" font-size="15" font-family="Space Grotesk, sans-serif">herdrkeys daemon · Go</text>
+<text x="334" y="172" font-weight="600">Kept from the Go port</text>
+<text x="334" y="194" font-size="12">daemon loop · reducer · settling</text>
+<text x="334" y="212" font-size="12">usage strip · plans · git key · mic</text>
+<text x="334" y="230" font-size="12">CN001 drawing · Keybow protocol 3</text>
+<g fill="#0b0b0b">
+<text x="334" y="284" font-weight="600">Herdr client (new)</text>
+<text x="334" y="306" font-size="12">hc events.subscribe → agent state</text>
+<text x="334" y="326" font-size="12">herdr-app do → focus, typing</text>
+</g>
+<text x="334" y="380" font-weight="600">Devices (hand-written, no cgo)</text>
+<text x="334" y="402" font-size="12">HID: IOKit via purego · hid.dll · hidraw</text>
+<text x="334" y="420" font-size="12">serial: termios · overlapped COM</text>
+<text x="334" y="438" font-size="12">JPEG: Go's image/jpeg</text>
+<text x="334" y="456" font-size="12">Linux: hidraw, /sys discovery (new)</text>
+<text x="860" y="44" text-anchor="middle" font-weight="600">Coding agents</text>
+<text x="860" y="62" text-anchor="middle" font-size="12">Claude Code, Codex, …</text>
+<text x="868" y="104" font-size="12">OSC 7501 status</text>
+<text x="860" y="152" text-anchor="middle" font-weight="700" font-size="15" font-family="Space Grotesk, sans-serif">herdr-core (hc)</text>
+<text x="860" y="174" text-anchor="middle" font-size="12">owns terminals and status</text>
+<text x="860" y="194" text-anchor="middle" font-size="12">Unix socket · named pipe on Windows</text>
+<text x="860" y="212" text-anchor="middle" font-size="12">JSON-RPC, API in preview</text>
+<text x="680" y="176" text-anchor="middle" font-size="12">status events</text>
+<text x="680" y="204" text-anchor="middle" font-size="12">pushed</text>
+<text x="680" y="294" text-anchor="middle" font-size="12">agent.focus</text>
+<text x="680" y="322" text-anchor="middle" font-size="12">terminal.send_key</text>
+<text x="868" y="260" font-size="12">shows terminals</text>
+<text x="860" y="318" text-anchor="middle" font-weight="700" font-size="15" font-family="Space Grotesk, sans-serif">Herdr app window</text>
+<text x="860" y="340" text-anchor="middle" font-size="12">herdr-app CLI, control socket</text>
+<text x="860" y="358" text-anchor="middle" font-size="12">owns focus and seen/unseen</text>
+<text x="860" y="378" text-anchor="middle" font-size="12">needs a window open to focus</text>
+<text x="860" y="428" text-anchor="middle" font-weight="600">herdrkeys mod</text>
+<text x="860" y="446" text-anchor="middle" font-size="12">optional, later</text>
+<text x="860" y="462" text-anchor="middle" font-size="12">must be shown once to start</text>
+<text x="690" y="428" text-anchor="middle" font-size="12">files</text>
+<text x="690" y="456" text-anchor="middle" font-size="12">state · presses</text>
+<text x="460" y="553" text-anchor="middle" font-size="12">launchd · systemd · Task Scheduler</text>
+<text x="472" y="514" font-size="12">starts at login</text>
+</svg>
+<figcaption>Solid arrows are the first version. Dashed ones are optional or only for startup. The faded box is what goes: the Go port's connection to the Herdr TUI. The mint block is the only new logic; everything else in the daemon comes from the Go port.</figcaption>
+</figure>
+
+<div class="cols">
+<section>
+<h2>What changes from the Go port</h2>
+<ul>
+<li><span class="key"></span><b>Herdr client.</b> <code>internal/herdr</code> polls the TUI's <code>agent.list</code> today. It's replaced by a herdr-core subscription plus <code>herdr-app</code>. Only <code>wiring.go</code> and <code>commands.go</code> import it, so nothing else moves.</li>
+<li><b>Focus and typing</b> go through <code>herdr-app do</code>. That deletes the CGEvent and SendInput typing, and the Accessibility grant macOS asks for again after every update.</li>
+<li><b>Slots</b> are keyed by terminal address (<code>t7</code>) instead of pane ID.</li>
+<li><b>Install</b> becomes one binary plus a login service. <code>herdr-plugin.toml</code>, the fetch scripts and the startup hook go, superseding ADR 0021's install and ADR 0022.</li>
+<li><b>Linux</b> is added: hidraw, termios, discovery through <code>/sys</code>, and a udev rule in the installer.</li>
+</ul>
+<h2>Lost with the TUI</h2>
+<ul>
+<li><b>TUI users.</b> The last v0.2.x release before the switch is the last TUI version.</li>
+<li><b>herdrcolor</b> as the source of project colour, since it's a TUI plugin.</li>
+<li><b>Screen-read status.</b> Core knows only what agents report. One that sends no OSC 7501 shows nothing on the keys.</li>
+<li><b>Reboot resume</b>, and the unseen <code>done</code> without a mod.</li>
+</ul>
+</section>
+<section>
+<h2>Order of work</h2>
+<ol>
+<li><b>Merge PR #33.</b> Done on 26 Dec 2026: rebased with the plan key ported to Go, its ADRs renumbered to 0021 and 0022, and released as v0.2.0 and v0.2.1 through <code>herdr plugin install</code>. The Keybow works again.</li>
+<li><b>Switch to the app</b> in one change: the Herdr client, typing, login service, ADRs.</li>
+<li><b>Add Linux.</b></li>
+</ol>
+<h2>Proven</h2>
+<ul>
+<li><b>The Go port</b> drives both keypads, checked live on macOS and Windows, with parity against the recorded 99-event session.</li>
+<li><b>Keypad rules any port keeps</b>, confirmed on the boards: the CN001 turns every image 90° clockwise, the Keybow drops a frame older than 6 s, and only the function and git keys flash.</li>
+<li><b>Daemon to mod by file.</b> A mod picks up dropped files while hidden. <code>herdr-app do &lt;mod&gt;.&lt;cmd&gt;</code> reaches it only while shown, and drops its arguments.</li>
+</ul>
+<h2>Still open</h2>
+<ul>
+<li><b>Project colour.</b> Neither core nor mods expose a space colour, so ADR 0010/0011 need another source, such as a colour derived from the folder.</li>
+<li><b>Unseen <code>done</code>.</b> The app's "finished while you weren't looking" state needs the mod.</li>
+<li><b>Switching focus.</b> <code>herdr-app do agent.focus</code> was accepted, but only tried on the agent that already had focus.</li>
+<li><b>App closed.</b> The keys can still show status from core, but presses can't focus anything until a window is open.</li>
+<li><b>Core's API is in preview</b> (0.x). It promises only to grow, but the client should expect change.</li>
+</ul>
+</section>
+</div>
+<footer>Based on the tests run on 24 Dec 2026 against herdr-app 0.1.21 and hc 0.1.23, and on the Go port (PR #33). The Rust tests in spike/cn001-rust confirmed the keypad protocol; details are in spike/herdr-app-mod/FINDINGS.md and spike/cn001-rust/FINDINGS.md.</footer>
+</main>
+</body>
+</html>
