@@ -14,6 +14,7 @@ import (
 
 	"github.com/johnendean/herdrkeys/internal/config"
 	"github.com/johnendean/herdrkeys/internal/daemon"
+	"github.com/johnendean/herdrkeys/internal/host"
 	"github.com/johnendean/herdrkeys/internal/instance"
 )
 
@@ -74,7 +75,10 @@ func run(verbose bool, stderr io.Writer) int {
 	if !ok {
 		return 0
 	}
-	lock, err := instance.Acquire(dir, me())
+	info := me()
+	canType := (&host.Typist{}).CanType()
+	info.CanType = &canType // for doctor, which cannot ask on our behalf
+	lock, err := instance.Acquire(dir, info)
 	if err != nil {
 		log.Error("cannot hold the instance lock: " + err.Error())
 		return 1

@@ -121,9 +121,8 @@ func doctor(w io.Writer) int {
 	}
 
 	line(w, "dictation chord", "%s%s", cfg.DictationChord, flowReport(cfg.DictationChord))
-	typist := &host.Typist{}
-	if !typist.CanType() {
-		line(w, "", "the cn001 cannot type yet: allow %s", typist.Who())
+	if problem := typingReport(running, daemonUp); problem != "" {
+		line(w, "", "%s", problem)
 	}
 
 	line(w, "install", "%s", installReport())
@@ -143,6 +142,17 @@ func doctor(w io.Writer) int {
 		return 0
 	}
 	return 1
+}
+
+// typingReport is what stops the CN001 typing, or "" when nothing is known to.
+//
+// It is the daemon's own record, never a check made here: run in a terminal,
+// this process is told about the terminal's permission (ADR 0017).
+func typingReport(running instance.Info, daemonUp bool) string {
+	if !daemonUp || running.CanType == nil || *running.CanType {
+		return ""
+	}
+	return fmt.Sprintf("the cn001 could not type when the daemon started: allow %s in System Settings > Privacy & Security > Accessibility, then press its microphone key", running.Path)
 }
 
 // colourReport is the colour each agent's project wears (ADR 0023). A key in

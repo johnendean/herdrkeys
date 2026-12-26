@@ -23,6 +23,10 @@ type Info struct {
 	Version string    `json:"version"`
 	Path    string    `json:"path"` // the binary it runs from
 	Started time.Time `json:"started"`
+	// CanType is whether the daemon could type when it started. Only it can
+	// say: macOS answers for the process that asks, or the terminal that ran
+	// it. Nil from a build that did not record it.
+	CanType *bool `json:"can_type,omitempty"`
 }
 
 // Same reports whether two daemons are the same build.
