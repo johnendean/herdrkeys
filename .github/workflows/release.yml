@@ -1,8 +1,10 @@
 name: Release
 
-# Publishes the binaries for a version tag. The install downloads them and
-# checks them against checksums.txt in the tagged commit, so this refuses to
-# publish anything that does not reproduce those sums exactly. See ADR 0021.
+# Publishes the draft release for a version tag. Its binaries were built and
+# signed on the Mac with the Developer ID, and uploaded to the draft before the
+# tag was pushed. The install checks them against checksums.txt in the tagged
+# commit, so this refuses to publish any that do not match those sums, or that
+# a fresh build does not reproduce, signatures aside. See ADRs 0021 and 0025.
 on:
   push:
     tags: ["v*"]
@@ -28,12 +30,24 @@ jobs:
 
       - run: go test ./...
 
-      - name: Rebuild and compare with the committed checksums
-        run: go run ./tools/release -check
+      - name: Fetch the draft's binaries
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ "$(gh release view "${GITHUB_REF_NAME}" --json isDraft --jq .isDraft)" = true ]
+          gh release download "${GITHUB_REF_NAME}" --dir release --pattern 'herdrkeys-*'
 
+      - name: Compare them with the committed checksums and a fresh build
+        run: go run ./tools/release -verify release
+
+      # The files just checked replace the draft's, so they are what is
+      # published.
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" dist/* checksums.txt \
-            --verify-tag --title "${GITHUB_REF_NAME}" --generate-notes
+          gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" \
+            -f tag_name="${GITHUB_REF_NAME}" --jq .body > notes.md
+          gh release upload "${GITHUB_REF_NAME}" release/* checksums.txt --clobber
+          gh release edit "${GITHUB_REF_NAME}" --verify-tag --draft=false \
+            --title "${GITHUB_REF_NAME}" --notes-file notes.md
