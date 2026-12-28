@@ -24,6 +24,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/johnendean/herdrkeys/internal/noconsole"
 )
 
 // git@host:owner/repo -- the scp-like syntax, which is not a URL and so cannot
@@ -236,7 +238,7 @@ var Run Runner = func(ctx context.Context, env []string, name string, args ...st
 	cmd := exec.CommandContext(ctx, Find(name), args...)
 	cmd.Env = env
 	cmd.Stdin = nil
-	hideWindow(cmd)
+	noconsole.Set(cmd)
 	return cmd.Output()
 }
 

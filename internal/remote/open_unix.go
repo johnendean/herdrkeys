@@ -15,5 +15,3 @@ func OpenURL(url string) {
 	defer cancel()
 	exec.CommandContext(ctx, "open", url).Run()
 }
-
-func hideWindow(*exec.Cmd) {}

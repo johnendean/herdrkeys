@@ -8,6 +8,8 @@ import (
 	"os/exec"
 	"strings"
 	"time"
+
+	"github.com/johnendean/herdrkeys/internal/noconsole"
 )
 
 // window is what the app's window says: the order it lists terminals in, and
@@ -70,7 +72,9 @@ var AppTimeout = 5 * time.Second
 var runApp = func(app string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), AppTimeout)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, app, args...).Output()
+	cmd := exec.CommandContext(ctx, app, args...)
+	noconsole.Set(cmd)
+	out, err := cmd.Output()
 	if err != nil {
 		var exit *exec.ExitError
 		if errors.As(err, &exit) && len(exit.Stderr) > 0 {
@@ -119,6 +123,7 @@ func focus(app, address string) error {
 // stand in for the app.
 var startApp = func(app string) error {
 	cmd := exec.Command(app)
+	noconsole.Set(cmd)
 	if err := cmd.Start(); err != nil {
 		return err
 	}

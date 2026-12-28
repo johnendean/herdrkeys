@@ -9,6 +9,8 @@ import (
 	"os/exec"
 	"sync"
 	"time"
+
+	"github.com/johnendean/herdrkeys/internal/noconsole"
 )
 
 // Generation is the herdr-core protocol generation herdrkeys speaks.
@@ -23,6 +25,7 @@ const DefaultTimeout = 5 * time.Second
 // A variable so tests can stand in for herdr-core.
 var dial = func(hc string) (io.ReadWriteCloser, error) {
 	cmd := exec.Command(hc, "connect")
+	noconsole.Set(cmd)
 	in, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err
