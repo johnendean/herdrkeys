@@ -273,7 +273,7 @@ runs its `install`, which:
   A Keybow already running older herdrkeys firmware is brought up to date the
   same way.
 
-Run the line again to reinstall. `HERDRKEYS_VERSION=0.3.2` before it installs a
+Run the line again to reinstall. `HERDRKEYS_VERSION=0.3.3` before it installs a
 particular release. See [ADR 0024](docs/adr/0024-an-install-of-its-own.md).
 
 ### Update
@@ -345,8 +345,8 @@ cn001            serial 470B03784011  ok, opens alongside the running daemon (pi
 usage claude     ok  (5H 20%, WEEK 11%; credential: the Keychain item Claude Code-credentials)
 usage copilot    ok  (MONTH 12.5%, overage allowed; credential: the gh CLI's login)
 dictation chord  right_alt  (matches Wispr Flow's push-to-talk)
-install          0.3.2 at /Users/you/.local/bin/herdrkeys, starts at login (LaunchAgent /Users/you/Library/LaunchAgents/dev.herdrkeys.plist)
-daemon           running, pid 24584  (0.3.2, /Users/you/.local/bin/herdrkeys)
+install          0.3.3 at /Users/you/.local/bin/herdrkeys, starts at login (LaunchAgent /Users/you/Library/LaunchAgents/dev.herdrkeys.plist)
+daemon           running, pid 24584  (0.3.3, /Users/you/.local/bin/herdrkeys)
 log              /Users/you/.local/state/herdrkeys/herdrkeys.log
 raise            the Herdr window, on a press
 ```
