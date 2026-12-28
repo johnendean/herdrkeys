@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -403,4 +404,27 @@ func TestAnotherGenerationOfTheProtocolIsRefused(t *testing.T) {
 	if _, err := New("hc", "herdr-app").Subscribe(); err == nil || !strings.Contains(err.Error(), "generation 2") {
 		t.Fatalf("%v", err)
 	}
+}
+
+func TestHerdrInstalledLaterIsFound(t *testing.T) {
+	was := dial
+	t.Cleanup(func() { dial = was })
+	var dialled []string
+	dial = func(hc string) (io.ReadWriteCloser, error) {
+		dialled = append(dialled, hc)
+		return nil, errors.New("not there")
+	}
+	later := filepath.Join(t.TempDir(), "hc")
+	found := "hc"
+	c := New("hc", "herdr-app")
+	c.Find = func(string) string { return found }
+	c.Subscribe()
+	found = later
+	c.Subscribe()
+	if !slices.Equal(dialled, []string{"hc", later}) {
+		t.Fatalf("%q", dialled)
+	}
+	known := New(later, "herdr-app")
+	known.Find = func(string) string { t.Error("looked for a program already found"); return "" }
+	known.Subscribe()
 }

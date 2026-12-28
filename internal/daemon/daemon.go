@@ -180,6 +180,7 @@ type Daemon struct {
 	streamID int
 
 	herdrBackoff     *Backoff
+	herdrProblem     string // why Herdr could not be reached, as last logged
 	provisionBackoff *Backoff
 	nextReconcile    float64
 	nextStatusPoll   float64
@@ -274,13 +275,18 @@ func (d *Daemon) ConnectHerdr(now float64) error {
 		}
 		d.Stream = nil
 		d.herdrBackoff.Failed(now)
-		d.Log.Debug(fmt.Sprintf("herdr connect failed: %v", err))
+		// Once for each reason: this is tried again every few seconds.
+		if problem := err.Error(); problem != d.herdrProblem {
+			d.herdrProblem = problem
+			d.Log.Warn("cannot reach herdr, still trying: " + problem)
+		}
 		return err
 	}
 	d.backlogSettling = true
 	d.lastEventAt = now
 	d.backlogDeadline = now + BacklogMaxSeconds
 	d.herdrBackoff.Succeeded()
+	d.herdrProblem = ""
 	d.Log.Info("connected to herdr at " + d.Herdr.Endpoint())
 	return nil
 }

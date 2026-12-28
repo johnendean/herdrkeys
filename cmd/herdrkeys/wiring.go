@@ -31,7 +31,9 @@ func (h herdrClient) Subscribe() (daemon.Stream, error) {
 // newCore is the desktop app's client, finding hc and herdr-app where
 // Herdr's installer puts them when PATH does not.
 func newCore() *herdrcore.Client {
-	return herdrcore.New(remote.Find("hc"), remote.Find("herdr-app"))
+	c := herdrcore.New(remote.Find("hc"), remote.Find("herdr-app"))
+	c.Find = remote.Find
+	return c
 }
 
 // provisioner is package keybow, as the daemon provisions with it.
