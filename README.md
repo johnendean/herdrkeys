@@ -404,7 +404,10 @@ wherever Herdr's list puts them, so there is nothing to remember.
 There is one keypad, so there is one daemon, and it follows the herdr-core the
 desktop app uses: whichever `hc connect` reaches, so `HC_SESSION` in the
 daemon's environment picks another. It finds `hc` and `herdr-app` on PATH, or
-in `~/.local/bin` where Herdr's installer puts them.
+where Herdr's installers put them: `~/.local/bin` on macOS,
+`%LOCALAPPDATA%\Programs\herdr-core` and `herdr-app` on Windows. It keeps
+looking, so Herdr can be installed after herdrkeys. While it cannot reach
+herdr-core the function key pulses red, and the log says why.
 
 ```toml
 settle_ms         = 300     # how long a state must hold before it lights up

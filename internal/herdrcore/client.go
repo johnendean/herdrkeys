@@ -3,6 +3,7 @@ package herdrcore
 import (
 	"encoding/json"
 	"errors"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -19,6 +20,11 @@ type Client struct {
 	HC  string // the hc program
 	App string // the herdr-app program
 
+	// Find looks again for a program that had not been found, which is one
+	// still named without a path: Herdr may be installed after herdrkeys. Nil
+	// does not look.
+	Find func(name string) string
+
 	mu        sync.Mutex
 	view      *view
 	streaming bool
@@ -33,8 +39,16 @@ func New(hc, app string) *Client {
 	return &Client{HC: hc, App: app, view: newView(), now: time.Now}
 }
 
+// program is where name is now.
+func (c *Client) program(name string) string {
+	if c.Find == nil || filepath.IsAbs(name) {
+		return name
+	}
+	return c.Find(name)
+}
+
 // Endpoint is where the client reaches Herdr, for the log.
-func (c *Client) Endpoint() string { return "herdr-core through " + c.HC }
+func (c *Client) Endpoint() string { return "herdr-core through " + c.program(c.HC) }
 
 // Stream is herdr-core's event stream, folded into the client's view and
 // told as TUI pane events.
@@ -53,7 +67,7 @@ type subscribed struct {
 // every event after keeps current: herdr-core sends every fact change in
 // order, beats every 15s, and says so when a subscriber falls behind.
 func (c *Client) Subscribe() (*Stream, error) {
-	cn, err := open(c.HC)
+	cn, err := open(c.program(c.HC))
 	if err != nil {
 		return nil, err
 	}
@@ -125,7 +139,7 @@ func (c *Client) refreshWindow() {
 	if !due {
 		return
 	}
-	w, err := readWindow(c.App)
+	w, err := readWindow(c.program(c.App))
 	c.mu.Lock()
 	c.win, c.winErr, c.winAt = w, err, c.now()
 	c.mu.Unlock()
@@ -133,7 +147,7 @@ func (c *Client) refreshWindow() {
 
 // list asks herdr-core for its live terminals, on a connection of its own.
 func (c *Client) list() ([]Terminal, error) {
-	cn, err := open(c.HC)
+	cn, err := open(c.program(c.HC))
 	if err != nil {
 		return nil, err
 	}
@@ -180,7 +194,7 @@ func (c *Client) Agents() ([]state.Pane, error) {
 // Focus shows the agent in terminal address. The key shows the move at once
 // rather than at the window's next asking.
 func (c *Client) Focus(address string) error {
-	if err := focus(c.App, address); err != nil {
+	if err := focus(c.program(c.App), address); err != nil {
 		return err
 	}
 	c.mu.Lock()

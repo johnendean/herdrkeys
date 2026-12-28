@@ -131,4 +131,4 @@ var startApp = func(app string) error {
 // is already open. agent.focus alone switches the window's focus but leaves
 // it wherever it is. Not waited for, because with no window open this
 // process becomes the window. Best effort: never worth failing a key press.
-func (c *Client) Raise() { startApp(c.App) }
+func (c *Client) Raise() { startApp(c.program(c.App)) }

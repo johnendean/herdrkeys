@@ -1000,3 +1000,36 @@ func waitFor(t *testing.T, ok func() bool, what string) {
 		time.Sleep(5 * time.Millisecond)
 	}
 }
+
+func TestWhyHerdrCannotBeReachedIsLoggedOnce(t *testing.T) {
+	var logged strings.Builder
+	reason := errors.New("hc is not installed")
+	herdr := &fakeHerdr{subscribe: func() (Stream, error) {
+		if reason != nil {
+			return nil, reason
+		}
+		return newQuietStream(), nil
+	}}
+	d := New(config.Config{}, herdr, &fakeHost{}, slog.New(slog.NewTextHandler(&logged, nil)))
+	times := func(text string) int { return strings.Count(logged.String(), text) }
+	d.ConnectHerdr(0)
+	d.ConnectHerdr(1)
+	if times("hc is not installed") != 1 {
+		t.Fatalf("logged on every try, or never:\n%s", logged.String())
+	}
+	reason = errors.New("herdr-core closed the connection")
+	d.ConnectHerdr(2)
+	if times("closed the connection") != 1 {
+		t.Fatalf("a new reason is news:\n%s", logged.String())
+	}
+	reason = nil
+	if err := d.ConnectHerdr(3); err != nil {
+		t.Fatal(err)
+	}
+	d.DropHerdr(4, "gone")
+	reason = errors.New("herdr-core closed the connection")
+	d.ConnectHerdr(5)
+	if times("closed the connection") != 2 {
+		t.Fatalf("after connecting, the same reason is news again:\n%s", logged.String())
+	}
+}

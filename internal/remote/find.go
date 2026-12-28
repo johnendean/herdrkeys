@@ -55,6 +55,17 @@ func usualPlaces(name string) []string {
 			filepath.Join(programFiles, "Git", "cmd", exe),
 			filepath.Join(local, "Programs", "Git", "cmd", exe),
 		}
+	case "hc":
+		// Where Herdr's installers put hc and herdr-app. They add each to the
+		// user's PATH, but nothing already running sees that. hc.exe is a
+		// link to herdr-core.exe, which is all there is if the PATH had some
+		// other hc.
+		places = []string{
+			filepath.Join(local, "Programs", "herdr-core", exe),
+			filepath.Join(local, "Programs", "herdr-core", "herdr-core.exe"),
+		}
+	case "herdr-app":
+		places = []string{filepath.Join(local, "Programs", "herdr-app", exe)}
 	}
 	return append(places,
 		filepath.Join(local, "Microsoft", "WinGet", "Links", exe), // winget
