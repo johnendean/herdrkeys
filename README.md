@@ -265,6 +265,8 @@ runs its `install`, which:
 
 - copies it to `~/.local/bin/herdrkeys`, beside Herdr's `hc` and `herdr-app`
   (`%LOCALAPPDATA%\Programs\herdrkeys\herdrkeys.exe` on Windows);
+- on Windows, adds that folder to your user PATH, so `herdrkeys` runs by name in
+  any terminal opened afterwards;
 - starts it at login: a LaunchAgent, `~/Library/LaunchAgents/dev.herdrkeys.plist`,
   on macOS, and a `herdrkeys` value under
   `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` on Windows;
@@ -286,6 +288,14 @@ installs the latest release, if it is newer, with the same checksum check, and
 starts it. There is one daemon, and a start from a different build asks the
 running one to stop and takes over from it.
 
+If Windows does not find `herdrkeys`, open a new terminal. Releases up to 0.3.4
+did not add it to your PATH: run the install line again, or use the full path,
+for `uninstall` too:
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\herdrkeys\herdrkeys.exe" update
+```
+
 macOS keeps the permission to type from the CN001 across updates. The one
 exception is updating from 0.3.1 or earlier, which were not signed with a
 Developer ID: allow it once more, under System Settings > Privacy & Security >
@@ -305,7 +315,7 @@ herdrkeys uninstall
 ```
 
 stops it starting at login, stops the daemon, blanking the boards, and removes
-the binary. Your config and the log are kept.
+the binary, and on Windows its PATH entry. Your config and the log are kept.
 
 **Moving from the Herdr TUI plugin.** Before 0.3, herdrkeys was a plugin of the
 Herdr TUI. After installing as above, remove it with

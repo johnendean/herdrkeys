@@ -37,6 +37,12 @@ herdrkeys installs itself, the way herdr-core does:
 - **`herdrkeys install`** copies the binary to `~/.local/bin`, beside `hc` and
   `herdr-app` (`%LOCALAPPDATA%\Programs\herdrkeys` on Windows), registers it to
   start at login, and starts it. Running it again is safe.
+- **On PATH.** `~/.local/bin` is shared and usually there already, so on macOS
+  `install` only says when it is not. The Windows folder is herdrkeys' own and
+  nothing else would add it, so there `install` adds it to the user's PATH in
+  the registry, keeping the other entries as written, and `uninstall` takes it
+  out. The system's PATH is never touched. (Added after 0.3.4, where `update`
+  and `uninstall` were not found by name on Windows.)
 - **Started at login** by the platform's own per-user mechanism, which runs
   `herdrkeys start`, exactly as the startup hook did:
   - macOS: a LaunchAgent, `dev.herdrkeys`, with `RunAtLoad` and
