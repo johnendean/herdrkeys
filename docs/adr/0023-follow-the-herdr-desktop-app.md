@@ -78,7 +78,8 @@ pane events.
   could read some from the screen; herdr-core does not.
 - A cd inside a terminal follows the foreground program's folder, so the git
   key and the colour follow it too.
-- Raising the app on Windows is untested: the daemon passes its right to take
-  the foreground to the app first, the standard way round the foreground lock.
+- On Windows the daemon passes its right to take the foreground to the app
+  first, the standard way round the foreground lock. Confirmed on a real PC with
+  a CN001 and herdrkeys 0.3.4: a press brings the window to the front.
 - herdrkeys was still installed and started by the TUI's plugin manager until
   ADR 0024.
