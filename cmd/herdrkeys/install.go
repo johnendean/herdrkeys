@@ -214,19 +214,8 @@ func install(stdout, stderr io.Writer) int {
 			return 1
 		}
 	}
-	if !onPath(filepath.Dir(dest)) {
-		fmt.Fprintf(stdout, "herdrkeys: %s is not on your PATH; run it by its full path, or add the folder\n", filepath.Dir(dest))
-	}
+	joinPath(dest, stdout)
 	return 0
-}
-
-func onPath(dir string) bool {
-	for _, entry := range filepath.SplitList(os.Getenv("PATH")) {
-		if entry != "" && samePath(entry, dir) {
-			return true
-		}
-	}
-	return false
 }
 
 // uninstall stops the daemon, stops it starting at login, and removes the
@@ -250,6 +239,7 @@ func uninstall(stdout, stderr io.Writer) int {
 		return 1
 	}
 	os.Remove(dest + ".old")
+	leavePath(dest, stdout)
 	env := config.System()
 	fmt.Fprintf(stdout, "herdrkeys: uninstalled; config in %s and the log in %s are kept\n", env.UserConfigDir(), env.StateDir())
 	return 0

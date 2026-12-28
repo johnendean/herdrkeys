@@ -5,9 +5,10 @@
 # Downloads the latest release's binary, installs it only if its SHA-256
 # matches checksums.txt in the tagged commit -- which the release workflow
 # refuses to publish without reproducing (ADR 0021) -- then runs its
-# `install`, which puts it in %LOCALAPPDATA%\Programs\herdrkeys, starts it at
-# login and starts it now. Run it again to reinstall; `herdrkeys update`
-# updates. Uses only what ships with Windows PowerShell 5.1.
+# `install`, which puts it in %LOCALAPPDATA%\Programs\herdrkeys, adds that to
+# your user PATH, starts it at login and starts it now. Run it again to
+# reinstall; `herdrkeys update` updates. Uses only what ships with Windows
+# PowerShell 5.1.
 #
 # Errors are thrown, never exited: run through iex, an exit would close the
 # window it was typed in.
