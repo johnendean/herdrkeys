@@ -53,4 +53,7 @@ func (platformLogin) registered() bool {
 // startsNow: a Run key only runs at the next login.
 func (platformLogin) startsNow() bool { return false }
 
+// startedThis is not known, and only matters where startsNow.
+func (platformLogin) startedThis() bool { return false }
+
 func (platformLogin) describe() string { return `HKCU\` + runKey + ` ` + runValue }

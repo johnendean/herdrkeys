@@ -286,9 +286,15 @@ installs the latest release, if it is newer, with the same checksum check, and
 starts it. There is one daemon, and a start from a different build asks the
 running one to stop and takes over from it.
 
-On macOS, typing from the CN001 needs allowing again after an update: remove
-the old `herdrkeys` entry under System Settings > Privacy & Security >
-Accessibility, then press the microphone key and allow it when asked.
+On macOS, typing from the CN001 needs allowing again after an update. Under
+System Settings > Privacy & Security > Accessibility:
+
+1. Remove every old `herdrkeys` entry with **−**. Switching one off and on is
+   not enough: it is for the build it was added for.
+2. Click **+**, press Cmd+Shift+G, enter `~/.local/bin/herdrkeys`, add it and
+   check it is switched on.
+3. Press the CN001's microphone key. That press restarts the daemon to use the
+   permission; the next one types.
 
 ### Uninstall
 

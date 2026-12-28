@@ -15,6 +15,8 @@ type loginItem interface {
 	// startsNow is whether register has already started the daemon, so
 	// install must not start a second one racing it for the lock.
 	startsNow() bool
+	// startedThis is whether the login item is what ran this process.
+	startedThis() bool
 	describe() string
 }
 

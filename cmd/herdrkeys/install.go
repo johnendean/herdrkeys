@@ -129,19 +129,33 @@ func startInstalled(dest string, stdout io.Writer) error {
 
 // startUpdated starts a build just put in place of another, through the
 // login item where that can start it.
+func startUpdated(dest, version string, stdout io.Writer) error {
+	if !login.registered() || !login.startsNow() {
+		return startInstalled(dest, stdout)
+	}
+	return startByLogin(dest, version, stdout)
+}
+
+// startsByLogin is whether `start`, run as self, should leave starting to the
+// login item: it can, it is not what ran this, and self is the build it
+// starts. A build run from a checkout starts itself.
+func startsByLogin(self string) bool {
+	dest, err := installedPath()
+	return err == nil && samePath(self, dest) &&
+		login.registered() && login.startsNow() && !login.startedThis()
+}
+
+// startByLogin has the login item start the daemon.
 //
-// On macOS a daemon started from here would count as part of whichever app
-// ran the update, and be asked about and allowed to type as that app (ADR
+// On macOS a daemon started from a terminal would count as part of whichever
+// app that belongs to, and be asked about and allowed to type as that app (ADR
 // 0017).
 //
 // launchd reports the agent loaded whether or not its program then ran, and
 // macOS has been seen to kill a replaced binary's first start under launchd
 // (a launch constraint violation) and allow the next. So this waits to see
 // the new daemon, and tries once more.
-func startUpdated(dest, version string, stdout io.Writer) error {
-	if !login.registered() || !login.startsNow() {
-		return startInstalled(dest, stdout)
-	}
+func startByLogin(dest, version string, stdout io.Writer) error {
 	for try := 0; try < 2; try++ {
 		if err := login.register(dest, stdout); err != nil {
 			return err

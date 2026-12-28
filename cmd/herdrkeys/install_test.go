@@ -185,8 +185,8 @@ func TestUpdateNeedsAnInstallToUpdate(t *testing.T) {
 
 // fakeLogin is a login item that records what it was asked to start.
 type fakeLogin struct {
-	isRegistered, starts bool
-	registeredWith       []string
+	isRegistered, starts, ranThis bool
+	registeredWith                []string
 }
 
 func (l *fakeLogin) register(dest string, _ io.Writer) error {
@@ -196,6 +196,7 @@ func (l *fakeLogin) register(dest string, _ io.Writer) error {
 func (l *fakeLogin) unregister() error { return nil }
 func (l *fakeLogin) registered() bool  { return l.isRegistered }
 func (l *fakeLogin) startsNow() bool   { return l.starts }
+func (l *fakeLogin) startedThis() bool { return l.ranThis }
 func (l *fakeLogin) describe() string  { return "fake" }
 
 func TestUpdateStartsTheNewBuildThroughTheLoginItem(t *testing.T) {
@@ -242,6 +243,34 @@ func TestUpdateTriesAgainWhenTheNewBuildDoesNotStart(t *testing.T) {
 		err := startUpdated("/x/herdrkeys", "0.3.0", io.Discard)
 		if (err != nil) != (startsOn > 2) || len(fake.registeredWith) != min(startsOn, 2) {
 			t.Errorf("starting on try %d: %v after %d", startsOn, err, len(fake.registeredWith))
+		}
+	}
+}
+
+func TestStartLeavesItToTheLoginItemOnlyWhereItShould(t *testing.T) {
+	dest := isolated(t)
+	checkout := filepath.Join(t.TempDir(), "herdrkeys")
+	for _, path := range []string{dest, checkout} {
+		if err := os.WriteFile(path, nil, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	was := login
+	t.Cleanup(func() { login = was })
+	for name, c := range map[string]struct {
+		login fakeLogin
+		self  string
+		want  bool
+	}{
+		"run by hand":             {fakeLogin{isRegistered: true, starts: true}, dest, true},
+		"run by the login item":   {fakeLogin{isRegistered: true, starts: true, ranThis: true}, dest, false},
+		"a build from a checkout": {fakeLogin{isRegistered: true, starts: true}, checkout, false},
+		"not started at login":    {fakeLogin{starts: true}, dest, false},
+		"only at the next login":  {fakeLogin{isRegistered: true}, dest, false},
+	} {
+		login = &c.login
+		if got := startsByLogin(c.self); got != c.want {
+			t.Errorf("%s: %v", name, got)
 		}
 	}
 }
