@@ -87,7 +87,7 @@ tag against `Version` in `cmd/herdrkeys/main.go` instead of the manifest.
   did under the startup hook.
 - The binary is only ad-hoc signed, so macOS takes each release for a new
   program: after an update, the permission to type for the CN001 must be given
-  again. A stable signing identity would end that.
+  again. ADR 0025 ends that with a stable signing identity.
 - Updating is a command the person runs. Nothing checks for updates on its
   own.
 - Moving from the plugin is two steps: install, then

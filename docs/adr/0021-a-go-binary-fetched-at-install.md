@@ -12,6 +12,9 @@ needs no third-party dependencies). Follows herdrcolor's ADR 0001.
 Amended by ADR 0024: herdrkeys' own install scripts fetch and check the binary
 now, not the Herdr TUI's plugin manager, and a login item starts it.
 
+Amended by ADR 0025: macOS binaries are signed with a Developer ID, not ad hoc,
+so the Accessibility grant survives an update.
+
 ## Context
 
 herdrkeys should install with `herdr plugin install johnendean/herdrkeys` and

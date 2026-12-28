@@ -286,8 +286,10 @@ installs the latest release, if it is newer, with the same checksum check, and
 starts it. There is one daemon, and a start from a different build asks the
 running one to stop and takes over from it.
 
-On macOS, typing from the CN001 needs allowing again after an update. Under
-System Settings > Privacy & Security > Accessibility:
+macOS keeps the permission to type from the CN001 across updates. The one
+exception is updating from 0.3.1 or earlier, which were not signed with a
+Developer ID: allow it once more, under System Settings > Privacy & Security >
+Accessibility:
 
 1. Remove every old `herdrkeys` entry with **−**. Switching one off and on is
    not enough: it is for the build it was added for.
@@ -374,10 +376,17 @@ The firmware stays CircuitPython, so `tests/` still runs `device/code.py` under
 CPython against stand-in libraries. `scripts/bake_logos.py` turns
 `assets/logos/*.svg` into the masks the CN001's drawing embeds.
 
-Releases are cut by setting `Version` in `cmd/herdrkeys/main.go`, running `go run ./tools/release` to rewrite
-`checksums.txt`, and pushing a `v` tag once that commit is on `main`. CI
-rebuilds from the tag and refuses to publish if any binary differs from the
-sums.
+Releases are cut on a Mac with the Developer ID Application certificate in its
+keychain ([ADR 0025](docs/adr/0025-signed-with-a-developer-id.md)):
+
+1. Set `Version` in `cmd/herdrkeys/main.go` and run
+   `go run ./tools/release -sign`, which builds into `dist/`, signs the macOS
+   binaries and rewrites `checksums.txt`. Keep `dist/`: signing again gives
+   different bytes, and so different sums.
+2. Once that commit is on `main`, upload the same binaries to a draft:
+   `gh release create v1.2.3 --draft --title v1.2.3 --notes "" dist/*`.
+3. Push the `v1.2.3` tag. CI rebuilds from it and publishes the draft, unless a
+   binary differs from the sums or, signature aside, from its own build.
 
 ## Configuration
 
