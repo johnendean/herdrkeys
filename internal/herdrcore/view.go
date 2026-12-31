@@ -90,26 +90,23 @@ func (t Terminal) cwd() string {
 // view is what is known of herdr-core's terminals, kept by the event stream.
 type view struct {
 	terminals map[string]Terminal
-	revision  map[string]uint64 // the seq of the last fact about each
 	changed   map[string]change // when each last changed what it is doing
 	seq       uint64            // the newest seq seen
 }
 
 func newView() *view {
-	return &view{terminals: map[string]Terminal{}, revision: map[string]uint64{}, changed: map[string]change{}}
+	return &view{terminals: map[string]Terminal{}, changed: map[string]change{}}
 }
 
 // reset takes a snapshot of terminals as truth, as of seq.
 func (v *view) reset(terminals []Terminal, seq uint64) {
 	v.terminals = map[string]Terminal{}
-	v.revision = map[string]uint64{}
 	v.seq = max(v.seq, seq)
 	was := v.changed
 	v.changed = map[string]change{}
 	for _, t := range terminals {
 		if t.Address != "" && t.State != "finished" {
 			v.terminals[t.Address] = t
-			v.revision[t.Address] = v.seq
 			if c, ok := was[t.Address]; ok {
 				v.changed[t.Address] = c
 			}
@@ -147,7 +144,6 @@ func (v *view) apply(e eventParams) (address string, gone bool) {
 			return "", false
 		}
 		v.terminals[t.Address] = t
-		v.revision[t.Address] = v.seq
 		v.stamp(t)
 		return t.Address, false
 	case "finished", "lost", "removed":
@@ -155,7 +151,6 @@ func (v *view) apply(e eventParams) (address string, gone bool) {
 			return "", false
 		}
 		delete(v.terminals, address)
-		delete(v.revision, address)
 		delete(v.changed, address)
 		return address, true
 	}
@@ -205,7 +200,6 @@ func (v *view) apply(e eventParams) (address string, gone bool) {
 		return "", false // size, title, keep, doc: nothing a key shows
 	}
 	v.terminals[address] = t
-	v.revision[address] = v.seq
 	v.stamp(t)
 	return address, false
 }
@@ -226,8 +220,11 @@ func (v *view) colours() map[string]string {
 // pane without an agent: the key is its parent's.
 func (v *view) pane(t Terminal, colours map[string]string, helpers map[string][]model.AgentState, focused string) state.Pane {
 	p := state.Pane{
-		PaneID:      t.Address,
-		Revision:    float64(v.revision[t.Address]),
+		PaneID: t.Address,
+		// The whole view's, not this terminal's: what a pane says also turns
+		// on its sub-agents, and an event told before a poll but folded after
+		// it must not undo it.
+		Revision:    float64(v.seq),
 		Cwd:         t.cwd(),
 		AgentStatus: string(shownState(t, helpers[t.Address])),
 		Focused:     t.Address == focused,

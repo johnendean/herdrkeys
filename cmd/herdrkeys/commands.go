@@ -149,7 +149,9 @@ func doctor(w io.Writer) int {
 // orderReport is the order the keys are in: the window's own (ADR 0026).
 func orderReport(sort herdrcore.Sort, err error) string {
 	if err != nil {
-		return fmt.Sprintf("by space  (cannot read how the Herdr window sorts its agents: %v)", err)
+		// Not which order the keys are in: a daemon that read the sort
+		// before keeps it, and only it knows.
+		return fmt.Sprintf("UNKNOWN  (cannot read how the Herdr window sorts its agents, so the keys keep the last sort read, or go by space: %v)", err)
 	}
 	if sort == herdrcore.Grouped {
 		return "by space, as the Herdr window sorts its agents"

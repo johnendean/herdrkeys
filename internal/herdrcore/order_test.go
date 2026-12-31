@@ -147,6 +147,26 @@ func TestASubAgentsNewsIsItsParents(t *testing.T) {
 	want(t, keys(v, w), "t2", "t1")
 }
 
+func TestASubAgentsOldNewsDoesNotUndoAPoll(t *testing.T) {
+	for _, newer := range []string{
+		`{"data": {"status": {"app": "claude-code", "state": "working"}}, "seq": 3, "terminal": "t2", "type": "status"}`,
+		`{"data": {}, "seq": 3, "terminal": "t2", "type": "finished"}`,
+	} {
+		v := newView()
+		v.reset([]Terminal{at("t1", "working", 1), childOf(at("t2", "working", 2), "t1")}, 1)
+		w := window{order: four, sort: Priority}
+		st := state.New()
+		v.apply(event(t, `{"data": {"status": {"app": "claude-code", "state": "blocked"}}, "seq": 2, "terminal": "t2", "type": "status"}`))
+		waiting := v.event("t2", false, w) // told, but not yet folded
+		v.apply(event(t, newer))
+		st.ApplyAgents(v.agents(w))
+		st.ApplyEvent(waiting)
+		if got := st.AgentPanes()[0].State; got != model.Working {
+			t.Errorf("%s: the parent's key went back to %s", newer, got)
+		}
+	}
+}
+
 func TestAPinnedSubAgentHasAKeyOfItsOwn(t *testing.T) {
 	v := newView()
 	v.reset([]Terminal{at("t1", "working", 9), at("t2", "idle", 2), pinned(childOf(at("t3", "blocked", 3), "t2"))}, 1)
