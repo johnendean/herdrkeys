@@ -16,12 +16,25 @@ Windows.
 
 ## What it does
 
-The keys mirror the agents in the Herdr window, in the order it lists them --
-spaces, then tabs: the first agent is key 0, the second key 1, and so on along
-the bottom three rows. Close one and the agents
-below move up, exactly as they do on screen, so the key to press is the one in
-the position you can already see. The key's colour is that agent's lifecycle
-state:
+The keys mirror the agents in the Herdr window, in the order it lists them: the
+first agent is key 0, the second key 1, and so on along the bottom three rows.
+Close one and the agents below move up, exactly as they do on screen, so the key
+to press is the one in the position you can already see.
+
+The keys follow whichever sort is chosen beside the window's Agents title, a
+couple of seconds after it changes:
+
+- **Priority**, Herdr's default, puts the agent that needs you most first, so
+  the keys move as agents work.
+- **Grouped by space** goes by space, then tab, so a key stays with its agent
+  until one is opened, closed or moved. Choose this one to learn where your
+  agents are.
+
+Pinned agents come first under either. A sub-agent has no key of its own unless
+you pin it: its parent's key blinks red when it needs you. See
+[ADR 0026](docs/adr/0026-the-keys-follow-the-windows-sort.md).
+
+A key's colour is its agent's lifecycle state:
 
 | State     | Colour                      | Meaning |
 | --------- | --------------------------- | ------- |
@@ -348,6 +361,7 @@ bin/herdrkeys deploy                        # write device/ to the Keybow
 config file      /Users/you/.config/herdrkeys/config.toml  (absent, using defaults)
 herdr-core       /Users/you/.local/bin/hc  ok  (3 terminals, 2 agents)
 herdr window     /Users/you/.local/bin/herdr-app  open, focus on t2
+key order        by space, as the Herdr window sorts its agents
 colours          from each agent's folder: herdrkeys #a6e3a1, api-server #94e2d5
 git key          https://github.com/you/herdrkeys/pulls
 keybow           /dev/cu.usbmodem1144403  (console /dev/cu.usbmodem1144401)  in use by the running daemon (pid 24584)
@@ -459,6 +473,7 @@ Soomfon CN001 ──vendor HID, JPEGs───────┤
                     events.subscribe (pushed, the status source)
                   the window, through `herdr-app`:
                     ls + status every 2 s (order and focus)
+                    the sort chosen, from its shared.json (ADR 0026)
                     do agent.focus, then raise, on a press
 ```
 

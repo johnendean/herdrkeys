@@ -24,9 +24,20 @@ pane outlives the agents that occupy it.
 (OSC 7501). A pane has an agent only while one is reporting.
 
 **Agent list** — Every agent Herdr currently knows, in the order the desktop
-app's window lists them: spaces, then tabs.
+app's window lists them: **pinned agents** first, then the rest by the window's
+**sort**. A **sub-agent** is not in it unless pinned.
 Spoken of as "the agents pane", but **pane** already means one terminal here, so
 the list is the list.
+
+**Sort** — How the window orders its agents, chosen in the window. **Grouped by
+space** is by space, then tab, and holds still. **Priority**, Herdr's default,
+puts the agent that needs you most first, so its order moves as agents work.
+
+**Pinned agent** — An agent the person has fixed to the top of the window's
+agents, whichever sort is chosen.
+
+**Sub-agent** — An agent started by another, its parent. The window lists it
+under its parent, whose key stands for both: it says `blocked` when either is.
 
 **Agent state** — Herdr's lifecycle classification of an agent. A closed set:
 `idle`, `working`, `blocked`, `done`, `unknown`. `done` is the same underlying

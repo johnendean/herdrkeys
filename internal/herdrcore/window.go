@@ -18,6 +18,7 @@ import (
 type window struct {
 	order   []string // terminal addresses, spaces then tabs then panes
 	focused string   // "" with no window, or focus on no terminal
+	sort    Sort     // which the order above does not reflect: see ordered
 }
 
 // lsReply is the part of `herdr-app ls` herdrkeys reads.

@@ -1,9 +1,11 @@
 package main
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
+	"github.com/johnendean/herdrkeys/internal/herdrcore"
 	"github.com/johnendean/herdrkeys/internal/instance"
 )
 
@@ -25,5 +27,14 @@ func TestTypingReportIsTheDaemonsOwnAnswer(t *testing.T) {
 		if c.warn && !strings.Contains(got, "/bin/herdrkeys") {
 			t.Errorf("%s: does not name the daemon's binary: %q", name, got)
 		}
+	}
+}
+
+func TestDoctorDoesNotGuessAnOrderItCannotRead(t *testing.T) {
+	if got := orderReport(herdrcore.Grouped, errors.New("no such file")); !strings.HasPrefix(got, "UNKNOWN") {
+		t.Fatal(got)
+	}
+	if got := orderReport(herdrcore.Priority, nil); !strings.HasPrefix(got, "by priority") {
+		t.Fatal(got)
 	}
 }
