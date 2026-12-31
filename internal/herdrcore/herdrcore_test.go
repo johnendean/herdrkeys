@@ -64,11 +64,11 @@ func TestOnlyALiveTerminalWithAReportingProgramIsAnAgent(t *testing.T) {
 	finished := claude("t3", "/x", "done", 1, "")
 	finished.State = "finished"
 	v.reset([]Terminal{shell("t1"), claude("t2", "/code/herdrkeys", "idle", 0, "0"), finished}, 10)
-	rows := v.agents(nil, "")
+	rows := v.agents(window{})
 	if len(rows) != 1 || rows[0].PaneID != "t2" || *rows[0].Agent != "claude-code" {
 		t.Fatalf("%+v", rows)
 	}
-	if s := v.snapshot(nil, ""); len(s.Panes) != 2 || s.Panes[0].Agent != nil {
+	if s := v.snapshot(window{}); len(s.Panes) != 2 || s.Panes[0].Agent != nil {
 		t.Fatalf("%+v: every live terminal is a pane, a shell without an agent", s.Panes)
 	}
 }
@@ -80,7 +80,7 @@ func TestAgentsAreInTheWindowsOrderThenByAddress(t *testing.T) {
 		claude("t3", "/c", "idle", 0, ""), claude("box/t1", "/d", "idle", 0, ""),
 	}, 1)
 	var got []string
-	for _, r := range v.agents([]string{"t3", "t99", "t1"}, "") {
+	for _, r := range v.agents(window{order: []string{"t3", "t99", "t1"}}) {
 		got = append(got, r.PaneID)
 	}
 	if !slices.Equal(got, []string{"t3", "t2", "t10", "box/t1"}) {
@@ -91,14 +91,14 @@ func TestAgentsAreInTheWindowsOrderThenByAddress(t *testing.T) {
 func TestTheFocusedAgentIsTheWindows(t *testing.T) {
 	v := newView()
 	v.reset([]Terminal{claude("t1", "/a", "idle", 0, ""), claude("t2", "/b", "idle", 0, "")}, 1)
-	rows := v.agents(nil, "t2")
+	rows := v.agents(window{focused: "t2"})
 	if rows[0].Focused || !rows[1].Focused {
 		t.Fatalf("%+v", rows)
 	}
-	if s := v.snapshot(nil, "t2"); s.FocusedPaneID == nil || *s.FocusedPaneID != "t2" {
+	if s := v.snapshot(window{focused: "t2"}); s.FocusedPaneID == nil || *s.FocusedPaneID != "t2" {
 		t.Fatal("the snapshot names the focused pane")
 	}
-	if s := v.snapshot(nil, "t9"); s.FocusedPaneID != nil {
+	if s := v.snapshot(window{focused: "t9"}); s.FocusedPaneID != nil {
 		t.Fatal("focus on a terminal herdr-core does not know is no focus")
 	}
 }
@@ -111,7 +111,7 @@ func TestAnAgentWearsItsProjectsColourAsHerdrcolorWould(t *testing.T) {
 		shell("t3"),
 	}, 1)
 	colours := map[string]string{}
-	for _, r := range v.agents(nil, "") {
+	for _, r := range v.agents(window{}) {
 		st := state.New()
 		st.ApplyAgents([]state.Pane{r})
 		colours[r.PaneID] = st.AgentPanes()[0].Colour
@@ -126,7 +126,7 @@ func TestAProgramsFolderFollowsACd(t *testing.T) {
 	tm.Foreground = &Foreground{Name: "claude", Cwd: "/Users/john/code/herdrkeys"}
 	v := newView()
 	v.reset([]Terminal{tm}, 1)
-	if got := v.agents(nil, "")[0].Cwd; got != "/Users/john/code/herdrkeys" {
+	if got := v.agents(window{})[0].Cwd; got != "/Users/john/code/herdrkeys" {
 		t.Fatal(got)
 	}
 }
@@ -191,11 +191,11 @@ func TestEventsAreToldAsTheTUIsPaneEvents(t *testing.T) {
 	v.reset([]Terminal{claude("t1", "/a", "working", 0, "")}, 5)
 	v.apply(event(t, `{"data": {"status": {"app": "claude-code", "state": "blocked", "kind": "permission"}}, "seq": 6, "terminal": "t1", "type": "status"}`))
 	st := state.New()
-	st.ApplyEvent(v.event("t1", false, ""))
+	st.ApplyEvent(v.event("t1", false, window{}))
 	if panes := st.AgentPanes(); len(panes) != 1 || panes[0].State != model.Blocked {
 		t.Fatalf("%+v", panes)
 	}
-	st.ApplyEvent(v.event("t1", true, ""))
+	st.ApplyEvent(v.event("t1", true, window{}))
 	if len(st.AgentPanes()) != 0 {
 		t.Fatal("a gone terminal is an exited pane")
 	}
@@ -271,6 +271,7 @@ func (f *fakeCore) serve(c net.Conn) {
 // standIn replaces herdr-core and the window for one test.
 func standIn(t *testing.T, core *fakeCore, ls, status string, focused *[]string) {
 	t.Helper()
+	t.Setenv("HERDR_APP_HOME", t.TempDir())
 	dialWas, runWas := dial, runApp
 	t.Cleanup(func() { dial, runApp = dialWas, runWas })
 	dial = core.dial
@@ -355,6 +356,7 @@ func TestWithTheAppClosedTheKeysStillShowStatus(t *testing.T) {
 func TestTheWindowIsAskedAtMostEveryTwoSeconds(t *testing.T) {
 	core := &fakeCore{events: make(chan string)}
 	asked := 0
+	t.Setenv("HERDR_APP_HOME", t.TempDir())
 	dialWas, runWas := dial, runApp
 	t.Cleanup(func() { dial, runApp = dialWas, runWas })
 	dial = core.dial

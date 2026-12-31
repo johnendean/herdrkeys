@@ -13,6 +13,7 @@ import (
 	"github.com/johnendean/herdrkeys/internal/colour"
 	"github.com/johnendean/herdrkeys/internal/config"
 	"github.com/johnendean/herdrkeys/internal/daemon"
+	"github.com/johnendean/herdrkeys/internal/herdrcore"
 	"github.com/johnendean/herdrkeys/internal/host"
 	"github.com/johnendean/herdrkeys/internal/instance"
 	"github.com/johnendean/herdrkeys/internal/keybow"
@@ -67,6 +68,7 @@ func doctor(w io.Writer) int {
 		} else {
 			line(w, "herdr window", "%s  open, focus on no agent", core.App)
 		}
+		line(w, "key order", "%s", orderReport(core.Sort()))
 		line(w, "colours", "%s", colourReport(agents))
 		line(w, "git key", "%s", gitReport(agents))
 	}
@@ -142,6 +144,17 @@ func doctor(w io.Writer) int {
 		return 0
 	}
 	return 1
+}
+
+// orderReport is the order the keys are in: the window's own (ADR 0026).
+func orderReport(sort herdrcore.Sort, err error) string {
+	if err != nil {
+		return fmt.Sprintf("by space  (cannot read how the Herdr window sorts its agents: %v)", err)
+	}
+	if sort == herdrcore.Grouped {
+		return "by space, as the Herdr window sorts its agents"
+	}
+	return "by priority, as the Herdr window sorts its agents: keys move as agents work"
 }
 
 // typingReport is what stops the CN001 typing, or "" when nothing is known to.

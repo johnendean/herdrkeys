@@ -17,8 +17,9 @@ const WindowSeconds = 2.0
 
 // Client is the Herdr desktop app as the daemon asks it things.
 type Client struct {
-	HC  string // the hc program
-	App string // the herdr-app program
+	HC   string // the hc program
+	App  string // the herdr-app program
+	Home string // the app's folder, where it saves the sort chosen
 
 	// Find looks again for a program that had not been found, which is one
 	// still named without a path: Herdr may be installed after herdrkeys. Nil
@@ -31,12 +32,14 @@ type Client struct {
 	win       window
 	winAt     time.Time
 	winErr    error
+	sortErr   error
+	sortRead  bool // the sort has been read at least once
 	now       func() time.Time
 }
 
 // New is a client reaching herdr-core through hc and the window through app.
 func New(hc, app string) *Client {
-	return &Client{HC: hc, App: app, view: newView(), now: time.Now}
+	return &Client{HC: hc, App: app, Home: AppHome(), view: newView(), now: time.Now}
 }
 
 // program is where name is now.
@@ -102,7 +105,7 @@ func (s *Stream) Next() (state.Event, error) {
 			address, gone := c.view.apply(e)
 			var event state.Event
 			if address != "" {
-				event = c.view.event(address, gone, c.win.focused)
+				event = c.view.event(address, gone, c.win)
 			}
 			c.mu.Unlock()
 			if address != "" {
@@ -131,7 +134,7 @@ func (s *Stream) Close() error {
 
 // refreshWindow asks the window again once WindowSeconds have passed. A
 // window that cannot be asked -- the app is closed -- leaves no focus and no
-// order: the keys still show status, in address order.
+// order: the keys still show status, sorted from address order.
 func (c *Client) refreshWindow() {
 	c.mu.Lock()
 	due := c.now().Sub(c.winAt).Seconds() >= WindowSeconds
@@ -140,8 +143,18 @@ func (c *Client) refreshWindow() {
 		return
 	}
 	w, err := readWindow(c.program(c.App))
+	// Read whether or not the window answered: closed, its sort still stands.
+	var sortErr error
+	w.sort, sortErr = readSort(c.Home)
 	c.mu.Lock()
-	c.win, c.winErr, c.winAt = w, err, c.now()
+	if sortErr == nil {
+		c.sortRead = true
+	} else if c.sortRead {
+		// Read before, so this is a moment's trouble, not worth moving every
+		// key for.
+		w.sort = c.win.sort
+	}
+	c.win, c.winErr, c.winAt, c.sortErr = w, err, c.now(), sortErr
 	c.mu.Unlock()
 }
 
@@ -179,7 +192,7 @@ func (c *Client) Snapshot() (state.Snapshot, error) {
 	c.refreshWindow()
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.view.snapshot(c.win.order, c.win.focused), nil
+	return c.view.snapshot(c.win), nil
 }
 
 // Agents is every agent, in the window's order, with the window's focus.
@@ -188,7 +201,7 @@ func (c *Client) Agents() ([]state.Pane, error) {
 	c.refreshWindow()
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.view.agents(c.win.order, c.win.focused), nil
+	return c.view.agents(c.win), nil
 }
 
 // Focus shows the agent in terminal address. The key shows the move at once
@@ -201,6 +214,14 @@ func (c *Client) Focus(address string) error {
 	c.win.focused = address
 	c.mu.Unlock()
 	return nil
+}
+
+// Sort is how the window sorts its agents, as last read, and why it could not
+// be read, or nil. For doctor.
+func (c *Client) Sort() (Sort, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.win.sort, c.sortErr
 }
 
 // WindowError is why the window could not be asked last time, or nil. For

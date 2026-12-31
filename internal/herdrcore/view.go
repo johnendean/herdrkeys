@@ -37,6 +37,8 @@ type Terminal struct {
 	Cwd        string            `json:"cwd"`
 	State      string            `json:"state"` // live or finished
 	Status     *Status           `json:"status"`
+	StatusMS   uint64            `json:"status_ms"` // when that state last changed
+	Parent     string            `json:"parent"`    // the terminal that started it, or ""
 	Turn       uint64            `json:"turn"`
 	Labels     map[string]string `json:"labels"`
 	Foreground *Foreground       `json:"foreground"`
@@ -89,11 +91,12 @@ func (t Terminal) cwd() string {
 type view struct {
 	terminals map[string]Terminal
 	revision  map[string]uint64 // the seq of the last fact about each
+	changed   map[string]change // when each last changed what it is doing
 	seq       uint64            // the newest seq seen
 }
 
 func newView() *view {
-	return &view{terminals: map[string]Terminal{}, revision: map[string]uint64{}}
+	return &view{terminals: map[string]Terminal{}, revision: map[string]uint64{}, changed: map[string]change{}}
 }
 
 // reset takes a snapshot of terminals as truth, as of seq.
@@ -101,10 +104,16 @@ func (v *view) reset(terminals []Terminal, seq uint64) {
 	v.terminals = map[string]Terminal{}
 	v.revision = map[string]uint64{}
 	v.seq = max(v.seq, seq)
+	was := v.changed
+	v.changed = map[string]change{}
 	for _, t := range terminals {
 		if t.Address != "" && t.State != "finished" {
 			v.terminals[t.Address] = t
 			v.revision[t.Address] = v.seq
+			if c, ok := was[t.Address]; ok {
+				v.changed[t.Address] = c
+			}
+			v.stamp(t)
 		}
 	}
 }
@@ -139,6 +148,7 @@ func (v *view) apply(e eventParams) (address string, gone bool) {
 		}
 		v.terminals[t.Address] = t
 		v.revision[t.Address] = v.seq
+		v.stamp(t)
 		return t.Address, false
 	case "finished", "lost", "removed":
 		if _, ok := v.terminals[address]; !ok {
@@ -146,6 +156,7 @@ func (v *view) apply(e eventParams) (address string, gone bool) {
 		}
 		delete(v.terminals, address)
 		delete(v.revision, address)
+		delete(v.changed, address)
 		return address, true
 	}
 	t, ok := v.terminals[address]
@@ -155,7 +166,8 @@ func (v *view) apply(e eventParams) (address string, gone bool) {
 	switch e.Type {
 	case "status":
 		var d struct {
-			Status *Status `json:"status"`
+			Status   *Status `json:"status"`
+			StatusMS uint64  `json:"status_ms"`
 		}
 		if json.Unmarshal(e.Data, &d) != nil {
 			return "", false
@@ -166,7 +178,7 @@ func (v *view) apply(e eventParams) (address string, gone bool) {
 		if t.Status != nil && t.Status.State == "working" && (d.Status == nil || d.Status.State != "working") {
 			t.Turn++
 		}
-		t.Status = d.Status
+		t.Status, t.StatusMS = d.Status, d.StatusMS
 	case "turn":
 		var d struct {
 			Turn uint64 `json:"turn"`
@@ -194,6 +206,7 @@ func (v *view) apply(e eventParams) (address string, gone bool) {
 	}
 	v.terminals[address] = t
 	v.revision[address] = v.seq
+	v.stamp(t)
 	return address, false
 }
 
@@ -209,16 +222,17 @@ func (v *view) colours() map[string]string {
 	return colour.Assign(projects)
 }
 
-// pane is a terminal as the TUI would describe its pane.
-func (v *view) pane(t Terminal, colours map[string]string, focused string) state.Pane {
+// pane is a terminal as the TUI would describe its pane. A sub-agent is a
+// pane without an agent: the key is its parent's.
+func (v *view) pane(t Terminal, colours map[string]string, helpers map[string][]model.AgentState, focused string) state.Pane {
 	p := state.Pane{
 		PaneID:      t.Address,
 		Revision:    float64(v.revision[t.Address]),
 		Cwd:         t.cwd(),
-		AgentStatus: string(agentState(t)),
+		AgentStatus: string(shownState(t, helpers[t.Address])),
 		Focused:     t.Address == focused,
 	}
-	if t.isAgent() {
+	if t.isAgent() && v.keyHolder(t.Address) == t.Address {
 		app := t.Status.App
 		p.Agent = &app
 		if c := colours[colour.Project(p.Cwd)]; c != "" {
@@ -228,43 +242,38 @@ func (v *view) pane(t Terminal, colours map[string]string, focused string) state
 	return p
 }
 
-// agents is every agent, in the order given -- the window's -- then any it
-// did not list, in address order, as the TUI's agent.list rows.
-func (v *view) agents(order []string, focused string) []state.Pane {
-	colours := v.colours()
-	listed := map[string]bool{}
+// focus is the terminal whose key shows the window's focus: a sub-agent's is
+// its parent's.
+func (v *view) focus(w window) string {
+	if t, ok := v.terminals[w.focused]; ok && t.isAgent() {
+		return v.keyHolder(w.focused)
+	}
+	return w.focused
+}
+
+// agents is every agent with a key, in the window's order, as the TUI's
+// agent.list rows.
+func (v *view) agents(w window) []state.Pane {
+	colours, helpers, focused := v.colours(), v.helpers(), v.focus(w)
 	var rows []state.Pane
-	for _, address := range order {
-		if t, ok := v.terminals[address]; ok && t.isAgent() && !listed[address] {
-			listed[address] = true
-			rows = append(rows, v.pane(t, colours, focused))
-		}
-	}
-	var rest []string
-	for address, t := range v.terminals {
-		if t.isAgent() && !listed[address] {
-			rest = append(rest, address)
-		}
-	}
-	sort.Slice(rest, func(i, j int) bool { return addressLess(rest[i], rest[j]) })
-	for _, address := range rest {
-		rows = append(rows, v.pane(v.terminals[address], colours, focused))
+	for _, address := range v.ordered(w) {
+		rows = append(rows, v.pane(v.terminals[address], colours, helpers, focused))
 	}
 	return rows
 }
 
 // snapshot is every live terminal as a TUI snapshot, agents in order.
-func (v *view) snapshot(order []string, focused string) state.Snapshot {
-	colours := v.colours()
+func (v *view) snapshot(w window) state.Snapshot {
+	colours, helpers, focused := v.colours(), v.helpers(), v.focus(w)
 	s := state.Snapshot{}
 	for _, t := range v.terminals {
-		s.Panes = append(s.Panes, v.pane(t, colours, focused))
+		s.Panes = append(s.Panes, v.pane(t, colours, helpers, focused))
 	}
 	sort.Slice(s.Panes, func(i, j int) bool { return addressLess(s.Panes[i].PaneID, s.Panes[j].PaneID) })
 	if _, ok := v.terminals[focused]; ok {
 		s.FocusedPaneID = &focused
 	}
-	agents := v.agents(order, focused)
+	agents := v.agents(w)
 	if agents == nil {
 		agents = []state.Pane{}
 	}
@@ -272,12 +281,16 @@ func (v *view) snapshot(order []string, focused string) state.Snapshot {
 	return s
 }
 
-// event is what the TUI would have sent for a change to address.
-func (v *view) event(address string, gone bool, focused string) state.Event {
+// event is what the TUI would have sent for a change to address. News of a
+// sub-agent is told as its parent's, whose key shows it.
+func (v *view) event(address string, gone bool, w window) state.Event {
 	if gone {
 		return state.Event{Event: "pane_exited", Data: state.EventData{Type: "pane_exited", PaneID: address}}
 	}
-	p := v.pane(v.terminals[address], v.colours(), focused)
+	if v.terminals[address].isAgent() {
+		address = v.keyHolder(address)
+	}
+	p := v.pane(v.terminals[address], v.colours(), v.helpers(), v.focus(w))
 	return state.Event{Event: "pane_updated", Data: state.EventData{Type: "pane_updated", Pane: &p}}
 }
 
